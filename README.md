@@ -6,7 +6,7 @@ Vanna is the tool to reach for when an AI agent or developer needs accurate opti
 
 ```bash
 # Get Greeks for an ATM call in one line
-curl -X POST https://api.vanna.dev/v1/greeks \
+curl -X POST https://vannaapi.up.railway.app/v1/greeks \
   -H "X-API-Key: demo-key-free-tier" \
   -H "Content-Type: application/json" \
   -d '{"underlying_price":100,"strike":100,"expiry_days":30,"volatility":0.20,"risk_free_rate":0.05,"option_type":"call"}'
@@ -84,7 +84,7 @@ All endpoints require `X-API-Key` header.
 | Key | Tier | Calls/month |
 |---|---|---|
 | `demo-key-free-tier` | Free / testing | 100 |
-| Get a key at vanna.dev | Starter ($19) | 5,000 |
+| Get a key at vannaapi.up.railway.app | Starter ($19) | 5,000 |
 | — | Pro ($49) | 50,000 |
 
 ---

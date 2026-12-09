@@ -27,6 +27,18 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 app.add_middleware(APIKeyMiddleware)
 
 
+@app.get("/")
+async def root():
+    return {
+        "name": "Vanna",
+        "description": "Options analytics API: Black-Scholes pricing, Greeks, implied volatility, and strategy analysis",
+        "docs": "https://vannaapi.up.railway.app/docs",
+        "github": "https://github.com/MojiGit/vanna",
+        "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy"],
+        "auth": "X-API-Key header required. Demo key: demo-key-free-tier"
+    }
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok"}

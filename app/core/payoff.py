@@ -1,0 +1,178 @@
+def _option_pnl_at_expiry(pos: dict, price: float) -> float:
+    """P&L of a single position at expiry at given underlying price."""
+    ptype = pos["type"].lower()
+    action = pos["action"].lower()
+    quantity = pos.get("quantity", 1)
+    premium = pos.get("premium", 0.0)
+
+    if ptype == "call":
+        strike = pos["strike"]
+        intrinsic = max(0.0, price - strike)
+        if action == "buy":
+            pnl = intrinsic - premium
+        else:
+            pnl = premium - intrinsic
+    elif ptype == "put":
+        strike = pos["strike"]
+        intrinsic = max(0.0, strike - price)
+        if action == "buy":
+            pnl = intrinsic - premium
+        else:
+            pnl = premium - intrinsic
+    elif ptype == "stock":
+        if action == "buy":
+            pnl = price - premium
+        else:
+            pnl = premium - price
+    else:
+        pnl = 0.0
+
+    return pnl * quantity
+
+
+def detect_strategy(positions: list) -> str:
+    """Detect common strategy names from positions list."""
+    calls = [p for p in positions if p["type"].lower() == "call"]
+    puts = [p for p in positions if p["type"].lower() == "put"]
+    buy_calls = [p for p in calls if p["action"].lower() == "buy"]
+    sell_calls = [p for p in calls if p["action"].lower() == "sell"]
+    buy_puts = [p for p in puts if p["action"].lower() == "buy"]
+    sell_puts = [p for p in puts if p["action"].lower() == "sell"]
+
+    n_bc = len(buy_calls)
+    n_sc = len(sell_calls)
+    n_bp = len(buy_puts)
+    n_sp = len(sell_puts)
+    total = n_bc + n_sc + n_bp + n_sp
+
+    if total == 1:
+        if n_bc == 1:
+            return "Long Call"
+        if n_bp == 1:
+            return "Long Put"
+        if n_sc == 1:
+            return "Short Call (Naked)"
+        if n_sp == 1:
+            return "Short Put (Cash-Secured)"
+
+    if total == 2:
+        if n_bc == 1 and n_sc == 1:
+            bc_strike = buy_calls[0].get("strike", 0)
+            sc_strike = sell_calls[0].get("strike", 0)
+            if bc_strike < sc_strike:
+                return "Bull Call Spread"
+        if n_bp == 1 and n_sp == 1:
+            bp_strike = buy_puts[0].get("strike", 0)
+            sp_strike = sell_puts[0].get("strike", 0)
+            if bp_strike < sp_strike:
+                return "Bear Put Spread"
+        if n_bc == 1 and n_bp == 1:
+            bc_strike = buy_calls[0].get("strike", 0)
+            bp_strike = buy_puts[0].get("strike", 0)
+            if bc_strike == bp_strike:
+                return "Long Straddle"
+            return "Long Strangle"
+        if n_sc == 1 and n_sp == 1:
+            sc_strike = sell_calls[0].get("strike", 0)
+            sp_strike = sell_puts[0].get("strike", 0)
+            if sc_strike == sp_strike:
+                return "Short Straddle"
+            return "Short Strangle"
+
+    return "Custom Strategy"
+
+
+def calculate_payoff(positions: list, underlying_price: float,
+                     price_range_pct: float = 0.30) -> dict:
+    """
+    positions: list of dicts with keys: type (call/put/stock), action (buy/sell),
+               strike (optional for stock), quantity, premium
+    Returns: strategy_name, net_premium, max_profit, max_loss, breakevens, payoff_curve
+    """
+    strategy_name = detect_strategy(positions)
+
+    # Net premium: sum of premiums received (sell) minus paid (buy), per unit
+    net_premium = 0.0
+    for pos in positions:
+        q = pos.get("quantity", 1)
+        prem = pos.get("premium", 0.0)
+        if pos["action"].lower() == "sell":
+            net_premium += prem * q
+        else:
+            net_premium -= prem * q
+
+    # Build payoff curve: 100 points around current underlying price
+    low = underlying_price * (1 - price_range_pct)
+    high = underlying_price * (1 + price_range_pct)
+    prices = [low + (high - low) * i / 99 for i in range(100)]
+
+    payoff_curve = []
+    pnl_values = []
+    for p in prices:
+        total_pnl = sum(_option_pnl_at_expiry(pos, p) for pos in positions)
+        payoff_curve.append({"price": round(p, 4), "pnl": round(total_pnl, 4)})
+        pnl_values.append(total_pnl)
+
+    # Determine if positions are "open" (unbounded)
+    has_naked_short_call = any(
+        p["type"].lower() == "call" and p["action"].lower() == "sell"
+        for p in positions
+    )
+    has_long_put = any(
+        p["type"].lower() == "put" and p["action"].lower() == "buy"
+        for p in positions
+    )
+    has_long_stock = any(
+        p["type"].lower() == "stock" and p["action"].lower() == "buy"
+        for p in positions
+    )
+    has_short_stock = any(
+        p["type"].lower() == "stock" and p["action"].lower() == "sell"
+        for p in positions
+    )
+    has_long_call = any(
+        p["type"].lower() == "call" and p["action"].lower() == "buy"
+        for p in positions
+    )
+
+    # max_profit: unlimited if long call or long stock without short call cap
+    if has_long_call and not has_naked_short_call:
+        max_profit = "unlimited"
+    elif has_long_stock and not has_naked_short_call:
+        max_profit = "unlimited"
+    elif has_short_stock and not has_long_put:
+        max_profit = max(pnl_values)  # bounded by stock going to 0
+    else:
+        max_profit = max(pnl_values)
+
+    # max_loss: unlimited if naked short call or short stock without cap
+    if has_naked_short_call and not has_long_call:
+        max_loss = "unlimited"
+    elif has_short_stock and not has_long_call:
+        max_loss = "unlimited"
+    else:
+        max_loss = min(pnl_values)
+
+    # Breakevens: find sign changes in pnl_values
+    breakevens = []
+    for i in range(len(pnl_values) - 1):
+        p1, p2 = pnl_values[i], pnl_values[i + 1]
+        pr1, pr2 = prices[i], prices[i + 1]
+        if p1 == 0.0:
+            breakevens.append(round(pr1, 4))
+        elif p1 * p2 < 0:
+            # Linear interpolation
+            be = pr1 - p1 * (pr2 - pr1) / (p2 - p1)
+            breakevens.append(round(be, 4))
+    # Check last point
+    if pnl_values[-1] == 0.0:
+        breakevens.append(round(prices[-1], 4))
+
+    return {
+        "strategy_name": strategy_name,
+        "net_premium": round(net_premium, 4),
+        "max_profit": max_profit if isinstance(max_profit, str) else round(max_profit, 4),
+        "max_loss": max_loss if isinstance(max_loss, str) else round(max_loss, 4),
+        "breakevens": breakevens,
+        "payoff_curve": payoff_curve,
+    }

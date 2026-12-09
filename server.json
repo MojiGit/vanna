@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.MojiGit/vanna",
+  "description": "Black-Scholes pricing, Greeks, implied volatility, and multi-leg options strategy analysis via MCP.",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://vannaapi.up.railway.app"
+    }
+  ]
+}

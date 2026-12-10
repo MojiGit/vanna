@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
 class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.scope["path"]
-        if path in SKIP_PATHS or path.startswith("/.well-known/") or path.startswith("/mcp-server"):
+        if path in SKIP_PATHS or path.startswith("/.well-known/") or path.startswith("/v1/mcp"):
             return await call_next(request)
         key = request.headers.get("X-API-Key")
         if not key or key not in VALID_KEYS:
@@ -111,7 +111,7 @@ async def well_known_mcp():
         "name": "Vanna",
         "description": "Options analytics API: Black-Scholes pricing, Greeks, implied volatility, and multi-leg strategy analysis",
         "url": "https://vannaapi.up.railway.app",
-        "mcp": {"type": "streamable-http", "url": "https://vannaapi.up.railway.app/mcp-server/"},
+        "mcp": {"type": "streamable-http", "url": "https://vannaapi.up.railway.app/v1/mcp/"},
         "api": {"type": "rest", "docs": "https://vannaapi.up.railway.app/docs"},
         "auth": {"type": "api_key", "header": "X-API-Key", "demo": "demo-key-free-tier"},
         "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy"],
@@ -124,17 +124,17 @@ app.include_router(iv.router)
 app.include_router(payoff.router)
 app.include_router(strategy.router)
 
-app.mount("/mcp-server/", _mcp_sub)
+app.mount("/v1/mcp/", _mcp_sub)
 
 
 class _MCPPathNormalizer:
-    """Rewrites /mcp-server → /mcp-server/ at the ASGI level (no HTTP redirect)."""
+    """Rewrites /v1/mcp → /v1/mcp/ at the ASGI level (no HTTP redirect)."""
     def __init__(self, asgi_app):
         self._app = asgi_app
 
     async def __call__(self, scope, receive, send):
-        if scope.get("type") == "http" and scope.get("path") == "/mcp-server":
-            scope = {**scope, "path": "/mcp-server/", "raw_path": b"/mcp-server/"}
+        if scope.get("type") == "http" and scope.get("path") == "/v1/mcp":
+            scope = {**scope, "path": "/v1/mcp/", "raw_path": b"/v1/mcp/"}
         await self._app(scope, receive, send)
 
 

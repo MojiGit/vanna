@@ -22,7 +22,7 @@ async def lifespan(app: FastAPI):
 
 class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        path = request.url.path
+        path = request.scope["path"]
         if path in SKIP_PATHS or path.startswith("/.well-known/") or path.startswith("/mcp-server"):
             return await call_next(request)
         key = request.headers.get("X-API-Key")

@@ -111,7 +111,7 @@ async def well_known_mcp():
         "name": "Vanna",
         "description": "Options analytics API: Black-Scholes pricing, Greeks, implied volatility, and multi-leg strategy analysis",
         "url": "https://vannaapi.up.railway.app",
-        "mcp": {"type": "streamable-http", "url": "https://vannaapi.up.railway.app/mcp"},
+        "mcp": {"type": "streamable-http", "url": "https://vannaapi.up.railway.app/mcp/"},
         "api": {"type": "rest", "docs": "https://vannaapi.up.railway.app/docs"},
         "auth": {"type": "api_key", "header": "X-API-Key", "demo": "demo-key-free-tier"},
         "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy"],
@@ -124,4 +124,4 @@ app.include_router(iv.router)
 app.include_router(payoff.router)
 app.include_router(strategy.router)
 
-app.mount("/mcp", _mcp_sub)
+app.mount("/mcp/", _mcp_sub)

@@ -6,7 +6,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://vannaapi.up.railway.app/mcp"
+      "url": "https://vannaapi.up.railway.app/mcp/"
     }
   ]
 }

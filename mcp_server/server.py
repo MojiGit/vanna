@@ -31,6 +31,10 @@ def calculate_greeks(
     option_type: str = "call",
 ) -> dict:
     try:
+        if expiry_days <= 0:
+            raise ValueError("expiry_days must be positive")
+        if volatility < 0:
+            raise ValueError("volatility must be non-negative")
         T = expiry_days / 365.0
         result = bs_greeks(underlying_price, strike, T, volatility, risk_free_rate, option_type)
         return {k: round(v, 6) if isinstance(v, float) else v for k, v in result.items()}
@@ -53,6 +57,8 @@ def calculate_implied_volatility(
     option_type: str = "call",
 ) -> dict:
     try:
+        if expiry_days <= 0:
+            raise ValueError("expiry_days must be positive")
         T = expiry_days / 365.0
         return implied_volatility(market_price, underlying_price, strike, T, risk_free_rate, option_type)
     except ValueError as e:
@@ -114,6 +120,14 @@ def analyze_strategy(
     risk_free_rate: float,
     contract_multiplier: int = 1,
 ) -> dict:
+    try:
+        if expiry_days <= 0:
+            raise ValueError("expiry_days must be positive")
+        if volatility < 0:
+            raise ValueError("volatility must be non-negative")
+    except ValueError as e:
+        return _validation_error(str(e))
+
     T = expiry_days / 365.0
     sign = {"buy": 1, "sell": -1}
     net_greeks = {"delta": 0.0, "gamma": 0.0, "theta": 0.0, "vega": 0.0}
@@ -125,7 +139,10 @@ def analyze_strategy(
             action = leg.get("action", "buy").lower()
             quantity = leg.get("quantity", 1)
             premium = leg.get("premium", 0.0)
-            leg_vol = leg.get("volatility") or volatility
+            leg_vol = leg.get("volatility")
+            if leg_vol is not None and leg_vol < 0:
+                raise ValueError(f"per-leg volatility must be non-negative, got {leg_vol}")
+            leg_vol = leg_vol or volatility
             s = sign.get(action, 1)
 
             if ptype == "stock":
@@ -184,6 +201,10 @@ def stress_test(
     contract_multiplier: int = 1,
 ) -> dict:
     try:
+        if expiry_days <= 0:
+            raise ValueError("expiry_days must be positive")
+        if volatility < 0:
+            raise ValueError("volatility must be non-negative")
         result = compute_stress_grid(
             positions, underlying_price, expiry_days, volatility, risk_free_rate,
             price_range_pct, vol_scenarios,

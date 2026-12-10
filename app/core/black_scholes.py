@@ -7,7 +7,12 @@ def bs_price(S, K, T, sigma, r, option_type="call") -> float:
     """Black-Scholes price for European option."""
     if S <= 0 or K <= 0:
         raise ValueError("underlying_price and strike must be positive")
-    if sigma <= 0 or T <= 0:
+    option_type = option_type.lower()
+    if option_type not in {"call", "put"}:
+        raise ValueError(f"option_type must be 'call' or 'put', got '{option_type}'")
+    if sigma < 0:
+        raise ValueError("volatility must be non-negative")
+    if sigma == 0 or T <= 0:
         if option_type == "call":
             return float(max(0.0, S - K))
         else:
@@ -32,18 +37,27 @@ def bs_greeks(S, K, T, sigma, r, option_type="call") -> dict:
     """
     if S <= 0 or K <= 0:
         raise ValueError("underlying_price and strike must be positive")
+    option_type = option_type.lower()
+    if option_type not in {"call", "put"}:
+        raise ValueError(f"option_type must be 'call' or 'put', got '{option_type}'")
+    if sigma < 0:
+        raise ValueError("volatility must be non-negative")
 
     if option_type == "call":
         intrinsic = float(max(0.0, S - K))
     else:
         intrinsic = float(max(0.0, K - S))
 
-    if sigma <= 0 or T <= 0:
+    if sigma == 0 or T <= 0:
+        if option_type == "call":
+            degenerate_delta = 1.0 if S > K else (0.5 if S == K else 0.0)
+        else:
+            degenerate_delta = -1.0 if S < K else (-0.5 if S == K else 0.0)
         return {
             "price": intrinsic,
             "intrinsic_value": intrinsic,
             "time_value": 0.0,
-            "delta": 0.0,
+            "delta": degenerate_delta,
             "gamma": 0.0,
             "theta": 0.0,
             "vega": 0.0,
@@ -92,6 +106,9 @@ def implied_volatility(market_price, S, K, T, r, option_type="call",
     """
     if S <= 0 or K <= 0:
         raise ValueError("underlying_price and strike must be positive")
+    option_type = option_type.lower()
+    if option_type not in {"call", "put"}:
+        raise ValueError(f"option_type must be 'call' or 'put', got '{option_type}'")
     if market_price < 0:
         raise ValueError("market_price must be non-negative")
     intrinsic = max(0.0, S - K) if option_type == "call" else max(0.0, K - S)

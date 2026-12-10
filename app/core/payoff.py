@@ -5,6 +5,13 @@ def _option_pnl_at_expiry(pos: dict, price: float) -> float:
     quantity = pos.get("quantity", 1)
     premium = pos.get("premium", 0.0)
 
+    if action not in {"buy", "sell"}:
+        raise ValueError(f"action must be 'buy' or 'sell', got '{action}'")
+    if quantity <= 0:
+        raise ValueError(f"quantity must be positive, got {quantity}")
+    if ptype not in {"call", "put", "stock"}:
+        raise ValueError(f"position type must be 'call', 'put', or 'stock', got '{ptype}'")
+
     if ptype == "call":
         strike = pos["strike"]
         intrinsic = max(0.0, price - strike)
@@ -19,13 +26,11 @@ def _option_pnl_at_expiry(pos: dict, price: float) -> float:
             pnl = intrinsic - premium
         else:
             pnl = premium - intrinsic
-    elif ptype == "stock":
+    else:  # stock
         if action == "buy":
             pnl = price - premium
         else:
             pnl = premium - price
-    else:
-        pnl = 0.0
 
     return pnl * quantity
 
@@ -153,20 +158,18 @@ def calculate_payoff(positions: list, underlying_price: float,
     else:
         max_loss = min(pnl_values)
 
-    # Breakevens: find sign changes in pnl_values
+    # Breakevens: sign-change interpolation only; flat-zero curve → []
     breakevens = []
-    for i in range(len(pnl_values) - 1):
-        p1, p2 = pnl_values[i], pnl_values[i + 1]
-        pr1, pr2 = prices[i], prices[i + 1]
-        if p1 == 0.0:
-            breakevens.append(round(pr1, 4))
-        elif p1 * p2 < 0:
-            # Linear interpolation
-            be = pr1 - p1 * (pr2 - pr1) / (p2 - p1)
-            breakevens.append(round(be, 4))
-    # Check last point
-    if pnl_values[-1] == 0.0:
-        breakevens.append(round(prices[-1], 4))
+    if any(v != 0.0 for v in pnl_values):
+        seen = set()
+        for i in range(len(pnl_values) - 1):
+            p1, p2 = pnl_values[i], pnl_values[i + 1]
+            pr1, pr2 = prices[i], prices[i + 1]
+            if p1 * p2 < 0:
+                be = round(pr1 - p1 * (pr2 - pr1) / (p2 - p1), 4)
+                if be not in seen:
+                    breakevens.append(be)
+                    seen.add(be)
 
     return {
         "strategy_name": strategy_name,
@@ -190,7 +193,15 @@ def _live_pnl_at_scenario(positions: list, underlying_price: float, T: float,
         quantity = leg.get("quantity", 1)
         premium = leg.get("premium", 0.0)
         leg_vol = leg.get("volatility") or volatility
-        s = sign.get(action, 1)
+
+        if action not in {"buy", "sell"}:
+            raise ValueError(f"action must be 'buy' or 'sell', got '{action}'")
+        if quantity <= 0:
+            raise ValueError(f"quantity must be positive, got {quantity}")
+        if ptype not in {"call", "put", "stock"}:
+            raise ValueError(f"position type must be 'call', 'put', or 'stock', got '{ptype}'")
+
+        s = sign[action]
         if ptype == "stock":
             pnl += s * (underlying_price - premium) * quantity
             continue
@@ -222,6 +233,8 @@ def compute_stress_grid(positions: list, underlying_price: float, expiry_days: i
             round(volatility * 1.60, 4),
         ])
     else:
+        if any(v <= 0 for v in vol_scenarios):
+            raise ValueError("all vol_scenarios must be positive")
         vol_steps = sorted(vol_scenarios)
 
     current_pnl = _live_pnl_at_scenario(positions, underlying_price, T, volatility, risk_free_rate)

@@ -7,13 +7,13 @@ import os
 
 VALID_KEYS = set(os.getenv("VALID_API_KEYS", "demo-key-free-tier").split(","))
 
-SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/robots.txt"}
+SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/robots.txt", "/llms.txt"}
 
 
 class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if path in SKIP_PATHS or path.startswith("/.well-known/"):
+        if path in SKIP_PATHS or path.startswith("/.well-known/") or path.startswith("/mcp"):
             return await call_next(request)
         key = request.headers.get("X-API-Key")
         if not key or key not in VALID_KEYS:
@@ -101,7 +101,7 @@ async def well_known_mcp():
         "name": "Vanna",
         "description": "Options analytics API: Black-Scholes pricing, Greeks, implied volatility, and multi-leg strategy analysis",
         "url": "https://vannaapi.up.railway.app",
-        "mcp": {"type": "streamable-http", "url": "https://vannaapi.up.railway.app"},
+        "mcp": {"type": "streamable-http", "url": "https://vannaapi.up.railway.app/mcp"},
         "api": {"type": "rest", "docs": "https://vannaapi.up.railway.app/docs"},
         "auth": {"type": "api_key", "header": "X-API-Key", "demo": "demo-key-free-tier"},
         "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy"],
@@ -113,3 +113,6 @@ app.include_router(greeks.router)
 app.include_router(iv.router)
 app.include_router(payoff.router)
 app.include_router(strategy.router)
+
+from mcp_server.server import mcp as vanna_mcp  # noqa: E402
+app.mount("/mcp", vanna_mcp.streamable_http_app(streamable_http_path="/", stateless_http=True))

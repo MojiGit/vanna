@@ -125,3 +125,17 @@ app.include_router(payoff.router)
 app.include_router(strategy.router)
 
 app.mount("/mcp/", _mcp_sub)
+
+
+class _MCPPathNormalizer:
+    """Rewrites /mcp → /mcp/ at the ASGI level (no HTTP redirect)."""
+    def __init__(self, asgi_app):
+        self._app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http" and scope.get("path") == "/mcp":
+            scope = {**scope, "path": "/mcp/", "raw_path": b"/mcp/"}
+        await self._app(scope, receive, send)
+
+
+app = _MCPPathNormalizer(app)

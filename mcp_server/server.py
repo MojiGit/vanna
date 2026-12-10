@@ -16,10 +16,18 @@ def _validation_error(msg: str) -> dict:
 
 
 @mcp.tool(description=(
-    "Calculate Black-Scholes price and Greeks for a European option. "
-    "Returns: price, intrinsic_value, time_value, delta, gamma, theta (per day), vega (per 1% vol), rho. "
-    "option_type: 'call' or 'put'. volatility and risk_free_rate are decimals (e.g. 0.20 = 20%). "
-    "underlying_price and strike must be positive. volatility=0 returns intrinsic value. "
+    "Calculate Black-Scholes theoretical price and Greeks for a European option. "
+    "Use this when you have a volatility and want theoretical value or risk sensitivities. "
+    "Use calculate_implied_volatility instead when you have a market price and want to back out vol. "
+    "Parameters: "
+    "  underlying_price (float, >0): current price of the underlying asset. "
+    "  strike (float, >0): option strike price. "
+    "  expiry_days (int, >0): calendar days until expiration. "
+    "  volatility (float, >=0): annualized implied volatility as decimal (e.g. 0.20 = 20%); 0 returns intrinsic. "
+    "  risk_free_rate (float): annualized risk-free rate as decimal (e.g. 0.05 = 5%); negative rates accepted. "
+    "  option_type (str): 'call' or 'put' (case-insensitive). Default 'call'. "
+    "Returns: price, intrinsic_value, time_value, delta (hedge ratio), gamma (delta sensitivity), "
+    "theta (decay per calendar day, negative for long), vega (per 1% vol move), rho (per 1% rate move). "
     "On invalid input returns {error: 'validation_error', detail: '<reason>'}."
 ))
 def calculate_greeks(
@@ -43,9 +51,20 @@ def calculate_greeks(
 
 
 @mcp.tool(description=(
-    "Calculate implied volatility from an observed market price using Newton-Raphson iteration. "
-    "market_price must be >= intrinsic value (otherwise returns arbitrage-violation error). "
-    "Returns: implied_volatility (decimal), implied_volatility_pct, converged (bool), iterations. "
+    "Back out implied volatility (IV) from an observed market price using Newton-Raphson. "
+    "Use this when you have a market quote and want to know the vol the market is pricing in. "
+    "Use calculate_greeks instead when you already have a vol and want theoretical price or Greeks. "
+    "Parameters: "
+    "  market_price (float, >0): observed market price of the option (bid, ask, or mid). "
+    "  underlying_price (float, >0): current price of the underlying asset. "
+    "  strike (float, >0): option strike price. "
+    "  expiry_days (int, >0): calendar days until expiration. "
+    "  risk_free_rate (float): annualized risk-free rate as decimal (e.g. 0.05 = 5%); negative rates accepted. "
+    "  option_type (str): 'call' or 'put' (case-insensitive). Default 'call'. "
+    "Returns: implied_volatility (decimal), implied_volatility_pct (percentage), converged (bool), iterations (int). "
+    "Raises validation_error if market_price is below intrinsic (arbitrage violation), "
+    "equals intrinsic (IV undefined at zero time value), or expiry_days <= 0. "
+    "Converges in <10 iterations on liquid strikes; may not converge on deep OTM or extreme inputs. "
     "On invalid input returns {error: 'validation_error', detail: '<reason>'}."
 ))
 def calculate_implied_volatility(
@@ -67,16 +86,22 @@ def calculate_implied_volatility(
 
 @mcp.tool(description=(
     "Calculate the expiry payoff curve, breakeven points, max profit and max loss for an options strategy. "
-    "positions: list of legs, each with fields: "
-    "  type (required): 'call', 'put', or 'stock'; "
-    "  action (required): 'buy' or 'sell'; "
-    "  strike (required for call/put): float; "
-    "  quantity (optional, default 1): number of units; "
-    "  premium (optional, default 0.0): entry price paid (buy) or received (sell). "
-    "contract_multiplier (optional, default 1): multiply all P&L outputs by this factor. "
-    "Use 100 for standard equity options (1 contract = 100 shares). "
-    "Example: [{'type':'call','action':'buy','strike':105,'quantity':1,'premium':3.0},"
-    "{'type':'call','action':'sell','strike':110,'quantity':1,'premium':1.5}] = bull call spread."
+    "Use for strategy diagrams and expiry-only analysis. Use analyze_strategy for live Greeks and PoP. "
+    "Parameters: "
+    "  positions (list): legs of the strategy; each leg is an object with: "
+    "    type (required): 'call', 'put', or 'stock'; "
+    "    action (required): 'buy' or 'sell'; "
+    "    strike (required for call/put): float — the option strike price; "
+    "    quantity (optional, default 1): number of units; "
+    "    premium (optional, default 0.0): entry price paid (buy) or received (sell). "
+    "  underlying_price (float, >0): current spot price, used to center the payoff curve. "
+    "  price_range_pct (float, default 0.30): payoff curve spans ±30% around underlying_price. "
+    "  contract_multiplier (int, default 1): scales all P&L by this factor; use 100 for equity options. "
+    "Returns: strategy_name, net_premium, max_profit, max_loss, breakevens, payoff_curve (100 points). "
+    "max_profit/max_loss are analytic (evaluated at strikes + boundaries), not grid artifacts. "
+    "Example positions for bull call spread: "
+    "[{'type':'call','action':'buy','strike':105,'quantity':1,'premium':3.0},"
+    "{'type':'call','action':'sell','strike':110,'quantity':1,'premium':1.5}]"
 ))
 def calculate_payoff_tool(
     positions: list,
@@ -99,18 +124,24 @@ def calculate_payoff_tool(
 
 
 @mcp.tool(description=(
-    "Analyze a multi-leg options strategy: live Greeks, current P&L, payoff curve at expiry, and strategy name. "
-    "positions: list of legs, each with fields: "
-    "  type (required): 'call', 'put', or 'stock'; "
-    "  action (required): 'buy' or 'sell'; "
-    "  strike (required for call/put): float; "
-    "  quantity (optional, default 1): number of units; "
-    "  premium (optional, default 0.0): entry price paid (buy) or received (sell); "
-    "  volatility (optional): per-leg IV override as decimal (e.g. 0.25 = 25%); if omitted, uses the top-level volatility. "
-    "contract_multiplier (optional, default 1): multiply all P&L and Greeks outputs by this factor. "
-    "Use 100 for standard equity options (1 contract = 100 shares). "
-    "Use per-leg volatility to model skew — e.g. buy 100-strike at 25% IV, sell 110-strike at 20% IV. "
-    "volatility and risk_free_rate are decimals (e.g. 0.20 = 20%)."
+    "Full strategy analysis: live Greeks, current P&L, expiry payoff, strategy name, and probability of profit. "
+    "Use this as the primary tool for evaluating a multi-leg options position. "
+    "Parameters: "
+    "  positions (list): legs of the strategy; each leg is an object with: "
+    "    type (required): 'call', 'put', or 'stock'; "
+    "    action (required): 'buy' or 'sell'; "
+    "    strike (required for call/put): float — the option strike price; "
+    "    quantity (optional, default 1): number of units; "
+    "    premium (optional, default 0.0): entry price paid (buy) or received (sell); "
+    "    volatility (optional): per-leg IV override as decimal — use to model skew across strikes. "
+    "  underlying_price (float, >0): current spot price. "
+    "  expiry_days (int, >0): calendar days until expiration. "
+    "  volatility (float, >=0): baseline annualized vol as decimal (e.g. 0.20 = 20%); per-leg vol overrides this. "
+    "  risk_free_rate (float): annualized rate as decimal (e.g. 0.05 = 5%); negative rates accepted. "
+    "  contract_multiplier (int, default 1): scales all P&L and Greeks; use 100 for equity options. "
+    "Returns: strategy_name, net_premium, net_greeks (delta/gamma/theta/vega), current_pnl, "
+    "max_profit, max_loss, breakevens, payoff_curve, probability_of_profit. "
+    "Per-leg volatility example: buy 100-strike at 25% IV, sell 110-strike at 20% IV to model skew."
 ))
 def analyze_strategy(
     positions: list,
@@ -180,15 +211,19 @@ def analyze_strategy(
 
 
 @mcp.tool(description=(
-    "Run a 2D stress test: compute live P&L for a multi-leg options strategy across a grid of "
-    "underlying price × volatility scenarios. Returns a 9×4 grid (36 scenarios), plus worst/best case. "
-    "positions: same schema as analyze_strategy. "
-    "vol_scenarios: optional list of absolute volatilities to test (e.g. [0.15, 0.20, 0.30, 0.40]); "
-    "if omitted, auto-generates 4 scenarios around the base volatility. "
-    "price_range_pct: price grid spans ±this fraction around underlying_price (default 0.25 = ±25%). "
-    "contract_multiplier (optional, default 1): multiply all P&L outputs by this factor. "
-    "Use 100 for standard equity options (1 contract = 100 shares). "
-    "volatility and risk_free_rate are decimals."
+    "Run a 2D stress test: live P&L across a grid of underlying price × volatility scenarios. "
+    "Use to answer 'what happens to my position if spot moves ±20% and vol spikes?' "
+    "Parameters: "
+    "  positions (list): same schema as analyze_strategy (type, action, strike, quantity, premium, volatility). "
+    "  underlying_price (float, >0): current spot price — grid is centered here. "
+    "  expiry_days (int, >0): calendar days until expiration. "
+    "  volatility (float, >=0): base volatility as decimal; used to price legs and auto-generate vol scenarios. "
+    "  risk_free_rate (float): annualized rate as decimal (e.g. 0.05 = 5%). "
+    "  price_range_pct (float, default 0.25): price grid spans ±25% around underlying_price (9 steps). "
+    "  vol_scenarios (list[float], optional): explicit vol levels to test (e.g. [0.15, 0.25, 0.40, 0.60]); "
+    "    if omitted, auto-generates 4 steps at 70%/100%/130%/160% of base volatility. "
+    "  contract_multiplier (int, default 1): scales all P&L; use 100 for equity options. "
+    "Returns: grid (36 rows: price × vol → pnl), price_steps, vol_steps, current_pnl, worst_case, best_case."
 ))
 def stress_test(
     positions: list,

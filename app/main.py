@@ -118,7 +118,7 @@ async def well_known_mcp():
         "url": "https://vannaapi.up.railway.app",
         "mcp": {
             "streamable-http": "https://vannaapi.up.railway.app/v1/mcp/",
-            "sse": "https://vannaapi.up.railway.app/v1/sse",
+            "sse": "https://vannaapi.up.railway.app/transport/sse",
         },
         "api": {"type": "rest", "docs": "https://vannaapi.up.railway.app/docs"},
         "auth": {"type": "api_key", "header": "X-API-Key", "demo": "demo-key-free-tier"},

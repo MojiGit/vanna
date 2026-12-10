@@ -65,8 +65,10 @@ def calculate_implied_volatility(
     "  type (required): 'call', 'put', or 'stock'; "
     "  action (required): 'buy' or 'sell'; "
     "  strike (required for call/put): float; "
-    "  quantity (optional, default 1): number of contracts; "
+    "  quantity (optional, default 1): number of units; "
     "  premium (optional, default 0.0): entry price paid (buy) or received (sell). "
+    "contract_multiplier (optional, default 1): multiply all P&L outputs by this factor. "
+    "Use 100 for standard equity options (1 contract = 100 shares). "
     "Example: [{'type':'call','action':'buy','strike':105,'quantity':1,'premium':3.0},"
     "{'type':'call','action':'sell','strike':110,'quantity':1,'premium':1.5}] = bull call spread."
 ))
@@ -74,9 +76,18 @@ def calculate_payoff_tool(
     positions: list,
     underlying_price: float,
     price_range_pct: float = 0.30,
+    contract_multiplier: int = 1,
 ) -> dict:
     try:
-        return calculate_payoff(positions, underlying_price, price_range_pct)
+        result = calculate_payoff(positions, underlying_price, price_range_pct)
+        m = contract_multiplier
+        result["payoff_curve"] = [{"price": p["price"], "pnl": round(p["pnl"] * m, 4)} for p in result["payoff_curve"]]
+        result["net_premium"] = round(result["net_premium"] * m, 4)
+        if isinstance(result["max_profit"], float):
+            result["max_profit"] = round(result["max_profit"] * m, 4)
+        if isinstance(result["max_loss"], float):
+            result["max_loss"] = round(result["max_loss"] * m, 4)
+        return result
     except (ValueError, KeyError, TypeError) as e:
         return _validation_error(str(e))
 
@@ -87,12 +98,12 @@ def calculate_payoff_tool(
     "  type (required): 'call', 'put', or 'stock'; "
     "  action (required): 'buy' or 'sell'; "
     "  strike (required for call/put): float; "
-    "  quantity (optional, default 1): number of contracts; "
+    "  quantity (optional, default 1): number of units; "
     "  premium (optional, default 0.0): entry price paid (buy) or received (sell); "
     "  volatility (optional): per-leg IV override as decimal (e.g. 0.25 = 25%); if omitted, uses the top-level volatility. "
+    "contract_multiplier (optional, default 1): multiply all P&L and Greeks outputs by this factor. "
+    "Use 100 for standard equity options (1 contract = 100 shares). "
     "Use per-leg volatility to model skew — e.g. buy 100-strike at 25% IV, sell 110-strike at 20% IV. "
-    "Example bull call spread with skew: [{'type':'call','action':'buy','strike':100,'premium':5.0,'volatility':0.25},"
-    "{'type':'call','action':'sell','strike':110,'premium':2.0,'volatility':0.20}]. "
     "volatility and risk_free_rate are decimals (e.g. 0.20 = 20%)."
 ))
 def analyze_strategy(
@@ -101,6 +112,7 @@ def analyze_strategy(
     expiry_days: int,
     volatility: float,
     risk_free_rate: float,
+    contract_multiplier: int = 1,
 ) -> dict:
     T = expiry_days / 365.0
     sign = {"buy": 1, "sell": -1}
@@ -133,18 +145,19 @@ def analyze_strategy(
     except (ValueError, KeyError, TypeError) as e:
         return _validation_error(str(e))
 
-    curve_dicts = payoff["payoff_curve"]
-    pop = compute_pop(curve_dicts, underlying_price, T, risk_free_rate, volatility)
+    m = contract_multiplier
+    curve_scaled = [{"price": p["price"], "pnl": round(p["pnl"] * m, 4)} for p in payoff["payoff_curve"]]
+    pop = compute_pop(curve_scaled, underlying_price, T, risk_free_rate, volatility)
 
     return {
         "strategy_name": payoff["strategy_name"],
-        "net_premium": payoff["net_premium"],
-        "net_greeks": {k: round(v, 6) for k, v in net_greeks.items()},
-        "max_profit": payoff["max_profit"],
-        "max_loss": payoff["max_loss"],
+        "net_premium": round(payoff["net_premium"] * m, 4),
+        "net_greeks": {k: round(v * m, 6) for k, v in net_greeks.items()},
+        "max_profit": payoff["max_profit"] if isinstance(payoff["max_profit"], str) else round(payoff["max_profit"] * m, 4),
+        "max_loss": payoff["max_loss"] if isinstance(payoff["max_loss"], str) else round(payoff["max_loss"] * m, 4),
         "breakevens": payoff["breakevens"],
-        "payoff_curve": payoff["payoff_curve"],
-        "current_pnl": round(current_pnl, 6),
+        "payoff_curve": curve_scaled,
+        "current_pnl": round(current_pnl * m, 6),
         "probability_of_profit": pop,
     }
 
@@ -156,6 +169,8 @@ def analyze_strategy(
     "vol_scenarios: optional list of absolute volatilities to test (e.g. [0.15, 0.20, 0.30, 0.40]); "
     "if omitted, auto-generates 4 scenarios around the base volatility. "
     "price_range_pct: price grid spans ±this fraction around underlying_price (default 0.25 = ±25%). "
+    "contract_multiplier (optional, default 1): multiply all P&L outputs by this factor. "
+    "Use 100 for standard equity options (1 contract = 100 shares). "
     "volatility and risk_free_rate are decimals."
 ))
 def stress_test(
@@ -166,12 +181,19 @@ def stress_test(
     risk_free_rate: float,
     price_range_pct: float = 0.25,
     vol_scenarios: list = None,
+    contract_multiplier: int = 1,
 ) -> dict:
     try:
-        return compute_stress_grid(
+        result = compute_stress_grid(
             positions, underlying_price, expiry_days, volatility, risk_free_rate,
             price_range_pct, vol_scenarios,
         )
+        m = contract_multiplier
+        result["grid"] = [{"price": s["price"], "vol": s["vol"], "pnl": round(s["pnl"] * m, 6)} for s in result["grid"]]
+        result["current_pnl"] = round(result["current_pnl"] * m, 6)
+        result["worst_case"] = {**result["worst_case"], "pnl": round(result["worst_case"]["pnl"] * m, 6)}
+        result["best_case"] = {**result["best_case"], "pnl": round(result["best_case"]["pnl"] * m, 6)}
+        return result
     except (ValueError, KeyError, TypeError) as e:
         return _validation_error(str(e))
 

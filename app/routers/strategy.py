@@ -30,19 +30,26 @@ async def analyze_strategy(req: StrategyRequest):
 
     positions_dicts = [leg.model_dump() for leg in req.positions]
     payoff = calculate_payoff(positions_dicts, req.underlying_price)
-    payoff_curve = [PayoffPoint(**p) for p in payoff["payoff_curve"]]
+
+    m = req.contract_multiplier
+    payoff_curve = [PayoffPoint(price=p["price"], pnl=round(p["pnl"] * m, 4)) for p in payoff["payoff_curve"]]
+    net_premium_scaled = round(payoff["net_premium"] * m, 4)
+    max_profit_scaled = payoff["max_profit"] if isinstance(payoff["max_profit"], str) else round(payoff["max_profit"] * m, 4)
+    max_loss_scaled = payoff["max_loss"] if isinstance(payoff["max_loss"], str) else round(payoff["max_loss"] * m, 4)
+    net_greeks_scaled = {k: round(v * m, 6) for k, v in net_greeks.items()}
+    current_pnl_scaled = round(current_pnl * m, 6)
 
     curve_dicts = [{"price": p.price, "pnl": p.pnl} for p in payoff_curve]
     pop = compute_pop(curve_dicts, req.underlying_price, T, req.risk_free_rate, req.volatility)
 
     return StrategyResponse(
         strategy_name=payoff["strategy_name"],
-        net_premium=payoff["net_premium"],
-        net_greeks={k: round(v, 6) for k, v in net_greeks.items()},
-        max_profit=payoff["max_profit"],
-        max_loss=payoff["max_loss"],
+        net_premium=net_premium_scaled,
+        net_greeks=net_greeks_scaled,
+        max_profit=max_profit_scaled,
+        max_loss=max_loss_scaled,
         breakevens=payoff["breakevens"],
         payoff_curve=payoff_curve,
-        current_pnl=round(current_pnl, 6),
+        current_pnl=current_pnl_scaled,
         probability_of_profit=pop,
     )

@@ -10,7 +10,15 @@ router = APIRouter()
 async def get_payoff(req: PayoffRequest):
     positions_dicts = [leg.model_dump() for leg in req.positions]
     result = calculate_payoff(positions_dicts, req.underlying_price, req.price_range_pct)
-    result["payoff_curve"] = [PayoffPoint(**p) for p in result["payoff_curve"]]
+
+    m = req.contract_multiplier
+    curve_raw = [{"price": p["price"], "pnl": round(p["pnl"] * m, 4)} for p in result["payoff_curve"]]
+    result["payoff_curve"] = [PayoffPoint(**p) for p in curve_raw]
+    result["net_premium"] = round(result["net_premium"] * m, 4)
+    if isinstance(result["max_profit"], float):
+        result["max_profit"] = round(result["max_profit"] * m, 4)
+    if isinstance(result["max_loss"], float):
+        result["max_loss"] = round(result["max_loss"] * m, 4)
 
     pop = None
     if req.expiry_days is not None and req.volatility is not None and req.risk_free_rate is not None:

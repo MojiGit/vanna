@@ -17,7 +17,25 @@ async def stress_test(req: StressRequest):
         req.price_range_pct,
         req.vol_scenarios,
     )
-    result["grid"] = [StressScenario(**s) for s in result["grid"]]
-    result["worst_case"] = StressScenario(**result["worst_case"])
-    result["best_case"] = StressScenario(**result["best_case"])
-    return StressResponse(**result)
+
+    m = req.contract_multiplier
+    grid_scaled = [StressScenario(price=s["price"], vol=s["vol"], pnl=round(s["pnl"] * m, 6)) for s in result["grid"]]
+    current_pnl_scaled = round(result["current_pnl"] * m, 6)
+    worst_scaled = StressScenario(
+        price=result["worst_case"]["price"],
+        vol=result["worst_case"]["vol"],
+        pnl=round(result["worst_case"]["pnl"] * m, 6),
+    )
+    best_scaled = StressScenario(
+        price=result["best_case"]["price"],
+        vol=result["best_case"]["vol"],
+        pnl=round(result["best_case"]["pnl"] * m, 6),
+    )
+    return StressResponse(
+        grid=grid_scaled,
+        price_steps=result["price_steps"],
+        vol_steps=result["vol_steps"],
+        current_pnl=current_pnl_scaled,
+        worst_case=worst_scaled,
+        best_case=best_scaled,
+    )

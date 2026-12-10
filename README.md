@@ -35,7 +35,8 @@ curl -X POST https://vannaapi.up.railway.app/v1/greeks \
 | Black-Scholes price + all Greeks (Δ, Γ, Θ, ν, ρ) | `POST /v1/greeks` | `calculate_greeks` |
 | Implied volatility from market price (Newton-Raphson, <10 iter) | `POST /v1/iv` | `calculate_implied_volatility` |
 | Multi-leg payoff curve + breakevens + max P&L at expiry | `POST /v1/payoff` | `calculate_payoff` |
-| Full strategy: live Greeks + current P&L + payoff + name | `POST /v1/strategy` | `analyze_strategy` |
+| Full strategy: live Greeks + current P&L + payoff + name + PoP | `POST /v1/strategy` | `analyze_strategy` |
+| 2D stress test: P&L across price × vol grid (9×4 scenarios) | `POST /v1/stress` | `stress_test` |
 
 Recognized strategies: Long/Short Call, Long/Short Put, Bull/Bear Call/Put Spread, Long/Short Straddle, Long/Short Strangle, Custom.
 
@@ -127,15 +128,24 @@ Returns `implied_volatility` (decimal), `implied_volatility_pct`, `converged`, `
 
 ### `calculate_payoff`
 ```
-positions, underlying_price, price_range_pct=0.30
+positions, underlying_price, price_range_pct=0.30, contract_multiplier=1
 ```
 Returns `strategy_name`, `net_premium`, `max_profit`, `max_loss`, `breakevens`, `payoff_curve` (100 points).
 
+Optionally add `expiry_days`, `volatility`, `risk_free_rate` to also get `probability_of_profit`.
+
 ### `analyze_strategy`
 ```
-positions, underlying_price, expiry_days, volatility, risk_free_rate
+positions, underlying_price, expiry_days, volatility, risk_free_rate, contract_multiplier=1
 ```
-Returns everything from `calculate_payoff` plus live `net_greeks` and `current_pnl`.
+Returns everything from `calculate_payoff` plus live `net_greeks`, `current_pnl`, and `probability_of_profit`.
+
+### `stress_test`
+```
+positions, underlying_price, expiry_days, volatility, risk_free_rate,
+price_range_pct=0.25, vol_scenarios=None, contract_multiplier=1
+```
+Returns a 9×4 P&L grid across price and vol scenarios, plus `worst_case` and `best_case` entries.
 
 **Positions schema** (all tools):
 
@@ -144,9 +154,11 @@ Returns everything from `calculate_payoff` plus live `net_greeks` and `current_p
 | `type` | yes | `"call"`, `"put"`, or `"stock"` |
 | `action` | yes | `"buy"` or `"sell"` |
 | `strike` | for call/put | float |
-| `quantity` | no | number of contracts (default 1) |
+| `quantity` | no | number of units (default 1) |
 | `premium` | no | entry price paid or received (default 0.0) |
-| `volatility` | no | per-leg IV override (decimal, e.g. `0.25`); overrides top-level `volatility` for Greeks/P&L of this leg |
+| `volatility` | no | per-leg IV override (decimal, e.g. `0.25`); overrides top-level `volatility` for this leg |
+
+**`contract_multiplier`**: scales all P&L outputs. Set to `100` for standard equity options (1 contract = 100 shares). Default `1` returns per-unit P&L — useful when you pass quantity as the number of shares directly.
 
 Per-leg `volatility` lets you model skew: buy the 100-strike at 25% IV, sell the 110-strike at 20% IV.
 
@@ -192,7 +204,7 @@ API key required via `X-API-Key` header. MCP tools are unauthenticated.
 
 Vanna implements flat-vol Black-Scholes (European options, no dividends). This is intentional:
 
-- **Good for:** teaching, prototyping, sanity-checking quotes, payoff diagrams, quick IV back-outs, building agents that reason about options
+- **Good for:** sanity-checking quotes, payoff diagrams, quick IV back-outs, building agents that reason about options, stress testing positions
 - **Not for:** production risk on American-style equity options, skew-sensitive analysis without per-leg vol input, dividend-paying underlyings
 
 Roadmap: continuous dividend yield (Merton model) in v1.2 · American options (CRR binomial tree) in v2.

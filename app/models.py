@@ -60,6 +60,7 @@ class PayoffRequest(BaseModel):
     expiry_days: Optional[int] = Field(default=None, gt=0)
     volatility: Optional[float] = Field(default=None, gt=0)
     risk_free_rate: Optional[float] = None
+    contract_multiplier: int = Field(default=1, ge=1)
 
 
 class PayoffPoint(BaseModel):
@@ -83,6 +84,7 @@ class StrategyRequest(BaseModel):
     expiry_days: int = Field(gt=0)
     volatility: float = Field(gt=0)
     risk_free_rate: float
+    contract_multiplier: int = Field(default=1, ge=1)
 
 
 class StressScenario(BaseModel):
@@ -99,6 +101,7 @@ class StressRequest(BaseModel):
     risk_free_rate: float
     price_range_pct: float = 0.25
     vol_scenarios: Optional[list[float]] = None
+    contract_multiplier: int = Field(default=1, ge=1)
 
 
 class StressResponse(BaseModel):

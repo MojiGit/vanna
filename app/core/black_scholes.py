@@ -109,7 +109,6 @@ def implied_volatility(market_price, S, K, T, r, option_type="call",
         iterations = i + 1
         try:
             price = bs_price(S, K, T, sigma, r, option_type)
-            # vega in standard form (multiply our /100 vega back)
             d1 = (math.log(S / K) + (r + sigma ** 2 / 2) * T) / (sigma * math.sqrt(T))
             vega_std = S * norm.pdf(d1) * math.sqrt(T)
 
@@ -127,9 +126,23 @@ def implied_volatility(market_price, S, K, T, r, option_type="call",
         except (ValueError, ZeroDivisionError):
             break
 
+    if not converged:
+        raise ValueError(
+            f"IV solver did not converge after {iterations} iterations. "
+            f"Check that market_price ({market_price}) is a realistic quote for this option."
+        )
+
+    # Verify result matches market_price within tolerance
+    verify_price = bs_price(S, K, T, sigma, r, option_type)
+    if abs(verify_price - market_price) > tol * 10:
+        raise ValueError(
+            f"IV solver converged to sigma={sigma:.4f} but re-priced to {verify_price:.4f} "
+            f"vs market_price={market_price}. Result is unreliable."
+        )
+
     return {
         "implied_volatility": float(sigma),
         "implied_volatility_pct": float(sigma * 100),
-        "converged": converged,
+        "converged": True,
         "iterations": iterations,
     }

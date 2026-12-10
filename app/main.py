@@ -1,18 +1,19 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.routers import greeks, iv, payoff, strategy
 import os
 
 VALID_KEYS = set(os.getenv("VALID_API_KEYS", "demo-key-free-tier").split(","))
 
-SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc"}
+SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/robots.txt"}
 
 
 class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        if request.url.path in SKIP_PATHS:
+        path = request.url.path
+        if path in SKIP_PATHS or path.startswith("/.well-known/"):
             return await call_next(request)
         key = request.headers.get("X-API-Key")
         if not key or key not in VALID_KEYS:
@@ -42,6 +43,25 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.get("/robots.txt", response_class=PlainTextResponse)
+async def robots():
+    return "User-agent: *\nAllow: /\n"
+
+
+@app.get("/.well-known/mcp.json")
+async def well_known_mcp():
+    return {
+        "name": "Vanna",
+        "description": "Options analytics API: Black-Scholes pricing, Greeks, implied volatility, and multi-leg strategy analysis",
+        "url": "https://vannaapi.up.railway.app",
+        "mcp": {"type": "streamable-http", "url": "https://vannaapi.up.railway.app"},
+        "api": {"type": "rest", "docs": "https://vannaapi.up.railway.app/docs"},
+        "auth": {"type": "api_key", "header": "X-API-Key", "demo": "demo-key-free-tier"},
+        "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy"],
+        "github": "https://github.com/MojiGit/vanna",
+    }
 
 
 app.include_router(greeks.router)

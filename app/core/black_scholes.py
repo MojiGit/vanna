@@ -4,13 +4,10 @@ from scipy.stats import norm
 
 
 def bs_price(S, K, T, sigma, r, option_type="call") -> float:
-    """Black-Scholes price for European option.
-    S: underlying price, K: strike, T: time to expiry in years,
-    sigma: volatility (decimal), r: risk-free rate (decimal)
-    """
-    if sigma <= 0:
-        raise ValueError("sigma must be positive")
-    if T <= 0:
+    """Black-Scholes price for European option."""
+    if S <= 0 or K <= 0:
+        raise ValueError("underlying_price and strike must be positive")
+    if sigma <= 0 or T <= 0:
         if option_type == "call":
             return float(max(0.0, S - K))
         else:
@@ -33,15 +30,15 @@ def bs_greeks(S, K, T, sigma, r, option_type="call") -> dict:
     - theta: loss per day (negative for long)
     - vega: per 1% vol move (divide by 100 the standard BS vega)
     """
-    if sigma <= 0:
-        raise ValueError("sigma must be positive")
+    if S <= 0 or K <= 0:
+        raise ValueError("underlying_price and strike must be positive")
 
     if option_type == "call":
         intrinsic = float(max(0.0, S - K))
     else:
         intrinsic = float(max(0.0, K - S))
 
-    if T <= 0:
+    if sigma <= 0 or T <= 0:
         return {
             "price": intrinsic,
             "intrinsic_value": intrinsic,
@@ -93,6 +90,17 @@ def implied_volatility(market_price, S, K, T, r, option_type="call",
     Returns dict: implied_volatility, implied_volatility_pct, converged, iterations
     If not converged after max_iter: converged=False, return last value.
     """
+    if S <= 0 or K <= 0:
+        raise ValueError("underlying_price and strike must be positive")
+    if market_price < 0:
+        raise ValueError("market_price must be non-negative")
+    intrinsic = max(0.0, S - K) if option_type == "call" else max(0.0, K - S)
+    if market_price < intrinsic - 1e-6:
+        raise ValueError(
+            f"market_price {market_price} is below intrinsic value {intrinsic:.4f} "
+            f"— arbitrage violation, implied volatility does not exist"
+        )
+
     sigma = 0.5
     converged = False
     iterations = 0

@@ -11,7 +11,12 @@ from app.core.payoff import calculate_payoff
 mcp = MCPServer("vanna-analytics", version="1.0.0")
 
 
-@mcp.tool(description="Calculate Black-Scholes price and Greeks for a European option")
+@mcp.tool(description=(
+    "Calculate Black-Scholes price and Greeks for a European option. "
+    "Returns: price, intrinsic_value, time_value, delta, gamma, theta (per day), vega (per 1% vol), rho. "
+    "option_type: 'call' or 'put'. volatility and risk_free_rate are decimals (e.g. 0.20 = 20%). "
+    "underlying_price and strike must be positive. volatility=0 returns intrinsic value."
+))
 def calculate_greeks(
     underlying_price: float,
     strike: float,
@@ -25,7 +30,11 @@ def calculate_greeks(
     return {k: round(v, 6) if isinstance(v, float) else v for k, v in result.items()}
 
 
-@mcp.tool(description="Calculate implied volatility from an observed market price using Newton-Raphson")
+@mcp.tool(description=(
+    "Calculate implied volatility from an observed market price using Newton-Raphson iteration. "
+    "market_price must be >= intrinsic value (otherwise an arbitrage-violation error is returned). "
+    "Returns: implied_volatility (decimal), implied_volatility_pct, converged (bool), iterations."
+))
 def calculate_implied_volatility(
     market_price: float,
     underlying_price: float,
@@ -38,7 +47,17 @@ def calculate_implied_volatility(
     return implied_volatility(market_price, underlying_price, strike, T, risk_free_rate, option_type)
 
 
-@mcp.tool(description="Calculate expiry payoff curve, breakevens, max profit/loss for an options strategy")
+@mcp.tool(description=(
+    "Calculate the expiry payoff curve, breakeven points, max profit and max loss for an options strategy. "
+    "positions: list of legs, each with fields: "
+    "  type (required): 'call', 'put', or 'stock'; "
+    "  action (required): 'buy' or 'sell'; "
+    "  strike (required for call/put): float; "
+    "  quantity (optional, default 1): number of contracts; "
+    "  premium (optional, default 0.0): entry price paid (buy) or received (sell). "
+    "Example: [{'type':'call','action':'buy','strike':105,'quantity':1,'premium':3.0},"
+    "{'type':'call','action':'sell','strike':110,'quantity':1,'premium':1.5}] = bull call spread."
+))
 def calculate_payoff_tool(
     positions: list,
     underlying_price: float,
@@ -47,7 +66,18 @@ def calculate_payoff_tool(
     return calculate_payoff(positions, underlying_price, price_range_pct)
 
 
-@mcp.tool(description="Analyze a multi-leg options strategy: Greeks, current P&L, payoff curve, and strategy name")
+@mcp.tool(description=(
+    "Analyze a multi-leg options strategy: live Greeks, current P&L, payoff curve at expiry, and strategy name. "
+    "positions: list of legs, each with fields: "
+    "  type (required): 'call', 'put', or 'stock'; "
+    "  action (required): 'buy' or 'sell'; "
+    "  strike (required for call/put): float; "
+    "  quantity (optional, default 1): number of contracts; "
+    "  premium (optional, default 0.0): entry price paid (buy) or received (sell). "
+    "Example bull call spread: [{'type':'call','action':'buy','strike':100,'premium':5.0},"
+    "{'type':'call','action':'sell','strike':110,'premium':2.0}]. "
+    "volatility and risk_free_rate are decimals (e.g. 0.20 = 20%)."
+))
 def analyze_strategy(
     positions: list,
     underlying_price: float,

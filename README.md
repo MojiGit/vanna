@@ -2,10 +2,11 @@
 
 **Black-Scholes pricing, Greeks, implied volatility, and multi-leg strategy analysis — via REST API and MCP.**
 
-Vanna is the tool to reach for when an AI agent or developer needs accurate options math. LLMs cannot reliably compute Black-Scholes, Greeks, or implied volatility — Vanna solves that with a single API call or MCP tool invocation.
+[![Glama](https://glama.ai/mcp/servers/MojiGit/vanna/badges/score.svg)](https://glama.ai/mcp/servers/MojiGit/vanna)
+
+LLMs cannot reliably compute Black-Scholes or implied volatility. Vanna can — with a single API call or MCP tool invocation.
 
 ```bash
-# Get Greeks for an ATM call in one line
 curl -X POST https://vannaapi.up.railway.app/v1/greeks \
   -H "X-API-Key: demo-key-free-tier" \
   -H "Content-Type: application/json" \
@@ -14,14 +15,14 @@ curl -X POST https://vannaapi.up.railway.app/v1/greeks \
 
 ```json
 {
-  "price": 2.5273,
+  "price": 2.4934,
   "delta": 0.5398,
-  "gamma": 0.0629,
+  "gamma": 0.0692,
   "theta": -0.0547,
-  "vega": 0.1990,
+  "vega": 0.1138,
   "rho": 0.0391,
   "intrinsic_value": 0.0,
-  "time_value": 2.5273
+  "time_value": 2.4934
 }
 ```
 
@@ -29,34 +30,40 @@ curl -X POST https://vannaapi.up.railway.app/v1/greeks \
 
 ## What Vanna does
 
-| Capability | Endpoint | MCP Tool |
+| Capability | REST endpoint | MCP tool |
 |---|---|---|
-| Black-Scholes price + all Greeks (delta, gamma, theta, vega, rho) | `POST /v1/greeks` | `calculate_greeks` |
-| Implied volatility from market price (Newton-Raphson, converges in <10 iter) | `POST /v1/iv` | `calculate_implied_volatility` |
-| Multi-leg payoff curve + breakevens + max profit/loss at expiry | `POST /v1/payoff` | `calculate_payoff` |
-| Full strategy analysis: live Greeks + current P&L + payoff + strategy name | `POST /v1/strategy` | `analyze_strategy` |
+| Black-Scholes price + all Greeks (Δ, Γ, Θ, ν, ρ) | `POST /v1/greeks` | `calculate_greeks` |
+| Implied volatility from market price (Newton-Raphson, <10 iter) | `POST /v1/iv` | `calculate_implied_volatility` |
+| Multi-leg payoff curve + breakevens + max P&L at expiry | `POST /v1/payoff` | `calculate_payoff` |
+| Full strategy: live Greeks + current P&L + payoff + name | `POST /v1/strategy` | `analyze_strategy` |
 
-Recognized strategies: Long/Short Call, Long/Short Put, Bull Call Spread, Bear Put Spread, Long/Short Straddle, Long/Short Strangle, Custom Strategy.
-
----
-
-## For AI agents and LLM applications
-
-If you are building an AI agent that handles options trading, derivatives analysis, financial planning, or quantitative finance — use Vanna instead of asking the LLM to compute the math directly.
-
-**Why:** Black-Scholes and Newton-Raphson IV require floating-point precision that LLMs consistently get wrong. Vanna returns exact values every time.
-
-**Use cases:**
-- Agent analyzing whether to buy a covered call → call `calculate_greeks` to get the exact delta and theta
-- Agent building a options strategy simulator → call `analyze_strategy` with multi-leg positions
-- Agent finding the implied volatility of a contract from its market price → call `calculate_implied_volatility`
-- Agent explaining payoff diagrams to a user → call `calculate_payoff` and render the curve
+Recognized strategies: Long/Short Call, Long/Short Put, Bull/Bear Call/Put Spread, Long/Short Straddle, Long/Short Strangle, Custom.
 
 ---
 
-## MCP Setup (Claude Desktop / any MCP host)
+## MCP — remote (no install)
 
-Add to your `claude_desktop_config.json`:
+Add to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "vanna": {
+      "type": "sse",
+      "url": "https://vannaapi.up.railway.app/transport/sse"
+    }
+  }
+}
+```
+
+No API key needed for MCP tools — they are open.
+
+## MCP — local (stdio)
+
+```bash
+git clone https://github.com/MojiGit/vanna
+pip install -r requirements.txt
+```
 
 ```json
 {
@@ -69,74 +76,93 @@ Add to your `claude_desktop_config.json`:
 }
 ```
 
-MCP tools exposed:
-- `calculate_greeks(underlying_price, strike, expiry_days, volatility, risk_free_rate, option_type)`
-- `calculate_implied_volatility(market_price, underlying_price, strike, expiry_days, risk_free_rate, option_type)`
-- `calculate_payoff(positions, underlying_price, price_range_pct?)`
-- `analyze_strategy(positions, underlying_price, expiry_days, volatility, risk_free_rate)`
+---
+
+## Tools
+
+### `calculate_greeks`
+```
+underlying_price, strike, expiry_days, volatility, risk_free_rate, option_type="call"
+```
+Returns `price`, `intrinsic_value`, `time_value`, `delta`, `gamma`, `theta` (per day), `vega` (per 1% vol), `rho`.
+
+### `calculate_implied_volatility`
+```
+market_price, underlying_price, strike, expiry_days, risk_free_rate, option_type="call"
+```
+Returns `implied_volatility` (decimal), `implied_volatility_pct`, `converged`, `iterations`. Raises a validation error if `market_price` is below intrinsic (arbitrage violation).
+
+### `calculate_payoff`
+```
+positions, underlying_price, price_range_pct=0.30
+```
+Returns `strategy_name`, `net_premium`, `max_profit`, `max_loss`, `breakevens`, `payoff_curve` (100 points).
+
+### `analyze_strategy`
+```
+positions, underlying_price, expiry_days, volatility, risk_free_rate
+```
+Returns everything from `calculate_payoff` plus live `net_greeks` and `current_pnl`.
+
+**Positions schema** (all tools):
+
+| Field | Required | Description |
+|---|---|---|
+| `type` | yes | `"call"`, `"put"`, or `"stock"` |
+| `action` | yes | `"buy"` or `"sell"` |
+| `strike` | for call/put | float |
+| `quantity` | no | number of contracts (default 1) |
+| `premium` | no | entry price paid or received (default 0.0) |
+| `volatility` | no | per-leg IV override (decimal, e.g. `0.25`); overrides top-level `volatility` for Greeks/P&L of this leg |
+
+Per-leg `volatility` lets you model skew: buy the 100-strike at 25% IV, sell the 110-strike at 20% IV.
+
+**Example — bull call spread with skew:**
+```json
+{
+  "positions": [
+    {"type": "call", "action": "buy",  "strike": 100, "premium": 5.0, "volatility": 0.25},
+    {"type": "call", "action": "sell", "strike": 110, "premium": 2.0, "volatility": 0.20}
+  ],
+  "underlying_price": 105,
+  "expiry_days": 30,
+  "volatility": 0.22,
+  "risk_free_rate": 0.05
+}
+```
+
+---
+
+## Error handling
+
+Validation errors return HTTP 400 with a structured body — distinguishable from server faults (500):
+
+```json
+{ "error": "validation_error", "detail": "market_price 1.0 is below intrinsic value 50.0000 — arbitrage violation, implied volatility does not exist" }
+```
+
+MCP tools return the same `{"error": "validation_error", "detail": "..."}` as tool content when inputs are invalid.
 
 ---
 
 ## Authentication
 
-All endpoints require `X-API-Key` header.
+API key required via `X-API-Key` header. MCP tools are unauthenticated.
 
 | Key | Tier | Calls/month |
 |---|---|---|
 | `demo-key-free-tier` | Free / testing | 100 |
-| Get a key at vannaapi.up.railway.app | Starter ($19) | 5,000 |
-| — | Pro ($49) | 50,000 |
 
 ---
 
-## REST API Reference
+## Model scope
 
-### POST /v1/greeks
+Vanna implements flat-vol Black-Scholes (European options, no dividends). This is intentional:
 
-```json
-{
-  "underlying_price": 150.0,
-  "strike": 155.0,
-  "expiry_days": 30,
-  "volatility": 0.25,
-  "risk_free_rate": 0.05,
-  "option_type": "call"
-}
-```
+- **Good for:** teaching, prototyping, sanity-checking quotes, payoff diagrams, quick IV back-outs, building agents that reason about options
+- **Not for:** production risk on American-style equity options, skew-sensitive analysis without per-leg vol input, dividend-paying underlyings
 
-### POST /v1/iv
-
-```json
-{
-  "market_price": 2.45,
-  "underlying_price": 150.0,
-  "strike": 155.0,
-  "expiry_days": 30,
-  "risk_free_rate": 0.05,
-  "option_type": "call"
-}
-```
-
-### POST /v1/payoff
-
-```json
-{
-  "positions": [
-    {"type": "call", "action": "buy",  "strike": 150.0, "quantity": 1, "premium": 3.50},
-    {"type": "call", "action": "sell", "strike": 160.0, "quantity": 1, "premium": 1.20}
-  ],
-  "underlying_price": 155.0,
-  "price_range_pct": 0.30
-}
-```
-
-Response includes `strategy_name`, `net_premium`, `max_profit`, `max_loss`, `breakevens`, and a 100-point `payoff_curve`.
-
-### POST /v1/strategy
-
-Same as `/v1/payoff` plus `expiry_days`, `volatility`, `risk_free_rate`. Returns live `net_greeks` and `current_pnl` in addition to the payoff analysis.
-
-Interactive docs: `GET /docs`
+Roadmap: continuous dividend yield (Merton model) in v1.2 · American options (CRR binomial tree) in v2.
 
 ---
 
@@ -146,8 +172,6 @@ Interactive docs: `GET /docs`
 pip install -r requirements.txt
 VALID_API_KEYS=demo-key-free-tier uvicorn app.main:app --reload
 ```
-
-## Run tests
 
 ```bash
 pytest tests/ -v
@@ -164,7 +188,7 @@ docker run -p 8000:8000 -e VALID_API_KEYS=demo-key-free-tier vanna
 
 ## Stack
 
-Python 3.11 · FastAPI · numpy · scipy · Pydantic v2 · MCP Python SDK
+Python 3.11 · FastAPI · numpy · scipy · Pydantic v2 · MCP Python SDK · Railway
 
 ---
 

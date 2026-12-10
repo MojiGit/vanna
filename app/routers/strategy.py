@@ -20,7 +20,8 @@ async def analyze_strategy(req: StrategyRequest):
             current_pnl += s * (req.underlying_price - (leg.premium or 0.0)) * leg.quantity
             continue
 
-        greeks = bs_greeks(req.underlying_price, leg.strike, T, req.volatility, req.risk_free_rate, leg.type)
+        leg_vol = leg.volatility if leg.volatility is not None else req.volatility
+        greeks = bs_greeks(req.underlying_price, leg.strike, T, leg_vol, req.risk_free_rate, leg.type)
         s = sign[leg.action]
         for k in ("delta", "gamma", "theta", "vega"):
             net_greeks[k] += s * greeks[k] * leg.quantity

@@ -50,6 +50,7 @@ class OptionLeg(BaseModel):
     strike: Optional[float] = None
     quantity: int = Field(default=1, gt=0)
     premium: float = 0.0
+    volatility: Optional[float] = None  # per-leg IV override; falls back to strategy-level volatility
 
 
 class PayoffRequest(BaseModel):

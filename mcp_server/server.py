@@ -73,9 +73,11 @@ def calculate_payoff_tool(
     "  action (required): 'buy' or 'sell'; "
     "  strike (required for call/put): float; "
     "  quantity (optional, default 1): number of contracts; "
-    "  premium (optional, default 0.0): entry price paid (buy) or received (sell). "
-    "Example bull call spread: [{'type':'call','action':'buy','strike':100,'premium':5.0},"
-    "{'type':'call','action':'sell','strike':110,'premium':2.0}]. "
+    "  premium (optional, default 0.0): entry price paid (buy) or received (sell); "
+    "  volatility (optional): per-leg IV override as decimal (e.g. 0.25 = 25%); if omitted, uses the top-level volatility. "
+    "Use per-leg volatility to model skew — e.g. buy 100-strike at 25% IV, sell 110-strike at 20% IV. "
+    "Example bull call spread with skew: [{'type':'call','action':'buy','strike':100,'premium':5.0,'volatility':0.25},"
+    "{'type':'call','action':'sell','strike':110,'premium':2.0,'volatility':0.20}]. "
     "volatility and risk_free_rate are decimals (e.g. 0.20 = 20%)."
 ))
 def analyze_strategy(
@@ -95,6 +97,7 @@ def analyze_strategy(
         action = leg.get("action", "buy").lower()
         quantity = leg.get("quantity", 1)
         premium = leg.get("premium", 0.0)
+        leg_vol = leg.get("volatility") or volatility
         s = sign.get(action, 1)
 
         if ptype == "stock":
@@ -102,7 +105,7 @@ def analyze_strategy(
             current_pnl += s * (underlying_price - premium) * quantity
             continue
 
-        greeks = bs_greeks(underlying_price, leg["strike"], T, volatility, risk_free_rate, ptype)
+        greeks = bs_greeks(underlying_price, leg["strike"], T, leg_vol, risk_free_rate, ptype)
         for k in ("delta", "gamma", "theta", "vega"):
             net_greeks[k] += s * greeks[k] * quantity
         current_pnl += s * (greeks["price"] - premium) * quantity

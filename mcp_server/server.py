@@ -11,11 +11,16 @@ from app.core.payoff import calculate_payoff
 mcp = MCPServer("vanna-analytics", version="1.0.0")
 
 
+def _validation_error(msg: str) -> dict:
+    return {"error": "validation_error", "detail": msg}
+
+
 @mcp.tool(description=(
     "Calculate Black-Scholes price and Greeks for a European option. "
     "Returns: price, intrinsic_value, time_value, delta, gamma, theta (per day), vega (per 1% vol), rho. "
     "option_type: 'call' or 'put'. volatility and risk_free_rate are decimals (e.g. 0.20 = 20%). "
-    "underlying_price and strike must be positive. volatility=0 returns intrinsic value."
+    "underlying_price and strike must be positive. volatility=0 returns intrinsic value. "
+    "On invalid input returns {error: 'validation_error', detail: '<reason>'}."
 ))
 def calculate_greeks(
     underlying_price: float,
@@ -25,15 +30,19 @@ def calculate_greeks(
     risk_free_rate: float,
     option_type: str = "call",
 ) -> dict:
-    T = expiry_days / 365.0
-    result = bs_greeks(underlying_price, strike, T, volatility, risk_free_rate, option_type)
-    return {k: round(v, 6) if isinstance(v, float) else v for k, v in result.items()}
+    try:
+        T = expiry_days / 365.0
+        result = bs_greeks(underlying_price, strike, T, volatility, risk_free_rate, option_type)
+        return {k: round(v, 6) if isinstance(v, float) else v for k, v in result.items()}
+    except ValueError as e:
+        return _validation_error(str(e))
 
 
 @mcp.tool(description=(
     "Calculate implied volatility from an observed market price using Newton-Raphson iteration. "
-    "market_price must be >= intrinsic value (otherwise an arbitrage-violation error is returned). "
-    "Returns: implied_volatility (decimal), implied_volatility_pct, converged (bool), iterations."
+    "market_price must be >= intrinsic value (otherwise returns arbitrage-violation error). "
+    "Returns: implied_volatility (decimal), implied_volatility_pct, converged (bool), iterations. "
+    "On invalid input returns {error: 'validation_error', detail: '<reason>'}."
 ))
 def calculate_implied_volatility(
     market_price: float,
@@ -43,8 +52,11 @@ def calculate_implied_volatility(
     risk_free_rate: float,
     option_type: str = "call",
 ) -> dict:
-    T = expiry_days / 365.0
-    return implied_volatility(market_price, underlying_price, strike, T, risk_free_rate, option_type)
+    try:
+        T = expiry_days / 365.0
+        return implied_volatility(market_price, underlying_price, strike, T, risk_free_rate, option_type)
+    except ValueError as e:
+        return _validation_error(str(e))
 
 
 @mcp.tool(description=(
@@ -63,7 +75,10 @@ def calculate_payoff_tool(
     underlying_price: float,
     price_range_pct: float = 0.30,
 ) -> dict:
-    return calculate_payoff(positions, underlying_price, price_range_pct)
+    try:
+        return calculate_payoff(positions, underlying_price, price_range_pct)
+    except (ValueError, KeyError, TypeError) as e:
+        return _validation_error(str(e))
 
 
 @mcp.tool(description=(
@@ -92,25 +107,31 @@ def analyze_strategy(
     net_greeks = {"delta": 0.0, "gamma": 0.0, "theta": 0.0, "vega": 0.0}
     current_pnl = 0.0
 
-    for leg in positions:
-        ptype = leg.get("type", "").lower()
-        action = leg.get("action", "buy").lower()
-        quantity = leg.get("quantity", 1)
-        premium = leg.get("premium", 0.0)
-        leg_vol = leg.get("volatility") or volatility
-        s = sign.get(action, 1)
+    try:
+        for leg in positions:
+            ptype = leg.get("type", "").lower()
+            action = leg.get("action", "buy").lower()
+            quantity = leg.get("quantity", 1)
+            premium = leg.get("premium", 0.0)
+            leg_vol = leg.get("volatility") or volatility
+            s = sign.get(action, 1)
 
-        if ptype == "stock":
-            net_greeks["delta"] += s * quantity
-            current_pnl += s * (underlying_price - premium) * quantity
-            continue
+            if ptype == "stock":
+                net_greeks["delta"] += s * quantity
+                current_pnl += s * (underlying_price - premium) * quantity
+                continue
 
-        greeks = bs_greeks(underlying_price, leg["strike"], T, leg_vol, risk_free_rate, ptype)
-        for k in ("delta", "gamma", "theta", "vega"):
-            net_greeks[k] += s * greeks[k] * quantity
-        current_pnl += s * (greeks["price"] - premium) * quantity
+            greeks = bs_greeks(underlying_price, leg["strike"], T, leg_vol, risk_free_rate, ptype)
+            for k in ("delta", "gamma", "theta", "vega"):
+                net_greeks[k] += s * greeks[k] * quantity
+            current_pnl += s * (greeks["price"] - premium) * quantity
+    except (ValueError, KeyError, TypeError) as e:
+        return _validation_error(str(e))
 
-    payoff = calculate_payoff(positions, underlying_price)
+    try:
+        payoff = calculate_payoff(positions, underlying_price)
+    except (ValueError, KeyError, TypeError) as e:
+        return _validation_error(str(e))
     return {
         "strategy_name": payoff["strategy_name"],
         "net_premium": payoff["net_premium"],

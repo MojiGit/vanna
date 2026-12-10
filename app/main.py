@@ -12,7 +12,7 @@ VALID_KEYS = set(os.getenv("VALID_API_KEYS", "demo-key-free-tier").split(","))
 
 SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/robots.txt", "/llms.txt", "/about", "/favicon.ico"}
 
-_mcp_sub = vanna_mcp.streamable_http_app(streamable_http_path="/", stateless_http=True)
+_mcp_sub = vanna_mcp.streamable_http_app(streamable_http_path="/", stateless_http=True, host="0.0.0.0")
 _sse_sub = vanna_mcp.sse_app(host="0.0.0.0")
 
 

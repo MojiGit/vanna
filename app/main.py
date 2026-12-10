@@ -123,6 +123,14 @@ async def ai_plugin():
     }
 
 
+@app.get("/.well-known/glama.json")
+async def glama_claim():
+    return {
+        "$schema": "https://glama.ai/mcp/schemas/connector.json",
+        "claim": "glama_claim_J4BG3j21YGAnCNDFI9VPYVXE1R6yCPxt",
+    }
+
+
 @app.get("/.well-known/mcp.json")
 async def well_known_mcp():
     return {
@@ -197,6 +205,8 @@ class _MCPPathNormalizer:
                 new_path = "/v1/mcp/"
             elif path == "/mcp":
                 new_path = "/v1/mcp/"
+            elif path.startswith("/mcp/.well-known/"):
+                new_path = path[4:]  # /mcp/.well-known/x → /.well-known/x
             elif path.startswith("/mcp/"):
                 new_path = "/v1/mcp/" + path[5:]
             else:

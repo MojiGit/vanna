@@ -78,6 +78,39 @@ pip install -r requirements.txt
 
 ---
 
+## Use in an agent
+
+### Anthropic SDK (Python)
+
+```python
+from anthropic import Anthropic
+
+client = Anthropic()
+response = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=1024,
+    betas=["mcp-client-2025-11-20"],
+    mcp_servers=[{"type": "url", "url": "https://vannaapi.up.railway.app/transport/sse", "name": "vanna"}],
+    tools=[{"type": "mcp_toolset", "mcp_server_name": "vanna"}],
+    messages=[{"role": "user", "content": "What's the IV on a call at 100 strike, spot 102, 30 days, 5% rate, market price $3.50?"}],
+)
+print(response.content)
+```
+
+### OpenAI Agents SDK (Python)
+
+```python
+from agents import Agent
+from agents.mcp import MCPServerSse
+
+vanna = MCPServerSse(url="https://vannaapi.up.railway.app/transport/sse")
+agent = Agent(name="options-analyst", model="gpt-4o", mcp_servers=[vanna])
+```
+
+MCP tools are unauthenticated — no API key required. Need more than 100 demo calls/month? Open an issue.
+
+---
+
 ## Tools
 
 ### `calculate_greeks`

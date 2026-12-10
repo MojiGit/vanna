@@ -1,13 +1,23 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.routers import greeks, iv, payoff, strategy
+from mcp_server.server import mcp as vanna_mcp
 import os
 
 VALID_KEYS = set(os.getenv("VALID_API_KEYS", "demo-key-free-tier").split(","))
 
 SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/robots.txt", "/llms.txt"}
+
+_mcp_sub = vanna_mcp.streamable_http_app(streamable_http_path="/", stateless_http=True)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with _mcp_sub.router.lifespan_context(_mcp_sub):
+        yield
 
 
 class APIKeyMiddleware(BaseHTTPMiddleware):
@@ -21,7 +31,7 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-app = FastAPI(title="Vanna — Derivatives Analytics API", version="1.0.0")
+app = FastAPI(title="Vanna — Derivatives Analytics API", version="1.0.0", lifespan=lifespan)
 
 # Middleware order: outermost first (CORS → auth → router)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -114,5 +124,4 @@ app.include_router(iv.router)
 app.include_router(payoff.router)
 app.include_router(strategy.router)
 
-from mcp_server.server import mcp as vanna_mcp  # noqa: E402
-app.mount("/mcp", vanna_mcp.streamable_http_app(streamable_http_path="/", stateless_http=True))
+app.mount("/mcp", _mcp_sub)

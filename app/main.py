@@ -169,15 +169,15 @@ async def about():
   <h1>Vanna</h1>
   <p>Options analytics API and MCP server — Black-Scholes pricing, Greeks, implied volatility, and multi-leg strategy analysis.</p>
   <div class="badges">
-    <a href="https://glama.ai/mcp/servers/MojiGit/vanna">
-      <img src="https://glama.ai/mcp/servers/MojiGit/vanna/badges/score.svg" alt="Glama score" />
+    <a href="https://glama.ai/mcp/connectors/app.railway.up.vannaapi/vanna">
+      <img src="https://glama.ai/mcp/connectors/app.railway.up.vannaapi/vanna/badges/score.svg" alt="Glama score" />
     </a>
   </div>
   <p><strong>MCP endpoint (SSE):</strong> <code>https://vannaapi.up.railway.app/transport/sse</code></p>
   <p>
     <a href="https://github.com/MojiGit/vanna">GitHub</a> ·
     <a href="https://vannaapi.up.railway.app/docs">API docs</a> ·
-    <a href="https://glama.ai/mcp/servers/MojiGit/vanna">Listed on Glama</a>
+    <a href="https://glama.ai/mcp/connectors/app.railway.up.vannaapi/vanna">Listed on Glama</a>
   </p>
 </body>
 </html>"""

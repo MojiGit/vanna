@@ -2,7 +2,7 @@
 
 **Black-Scholes pricing, Greeks, implied volatility, and multi-leg strategy analysis — via REST API and MCP.**
 
-[![Glama](https://glama.ai/mcp/servers/MojiGit/vanna/badges/score.svg)](https://glama.ai/mcp/servers/MojiGit/vanna)
+[![Glama](https://glama.ai/mcp/connectors/app.railway.up.vannaapi/vanna/badges/score.svg)](https://glama.ai/mcp/connectors/app.railway.up.vannaapi/vanna)
 
 LLMs cannot reliably compute Black-Scholes or implied volatility. Vanna does — with a single API call or MCP tool invocation, returning structured results an agent can reason on directly.
 

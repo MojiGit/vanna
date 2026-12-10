@@ -176,3 +176,70 @@ def calculate_payoff(positions: list, underlying_price: float,
         "breakevens": breakevens,
         "payoff_curve": payoff_curve,
     }
+
+
+def _live_pnl_at_scenario(positions: list, underlying_price: float, T: float,
+                           volatility: float, risk_free_rate: float) -> float:
+    """Compute live P/L of a multi-leg strategy at a given price/vol scenario."""
+    from app.core.black_scholes import bs_price
+    sign = {"buy": 1, "sell": -1}
+    pnl = 0.0
+    for leg in positions:
+        ptype = leg.get("type", "").lower()
+        action = leg.get("action", "buy").lower()
+        quantity = leg.get("quantity", 1)
+        premium = leg.get("premium", 0.0)
+        leg_vol = leg.get("volatility") or volatility
+        s = sign.get(action, 1)
+        if ptype == "stock":
+            pnl += s * (underlying_price - premium) * quantity
+            continue
+        price = bs_price(underlying_price, leg["strike"], T, leg_vol, risk_free_rate, ptype)
+        pnl += s * (price - premium) * quantity
+    return pnl
+
+
+def compute_stress_grid(positions: list, underlying_price: float, expiry_days: int,
+                        volatility: float, risk_free_rate: float,
+                        price_range_pct: float = 0.25,
+                        vol_scenarios: list = None) -> dict:
+    """
+    Compute P/L across a 2D grid of (underlying_price x volatility) scenarios.
+    Returns grid, price_steps, vol_steps, current_pnl, worst_case, best_case.
+    """
+    T = expiry_days / 365.0
+
+    low = underlying_price * (1 - price_range_pct)
+    high = underlying_price * (1 + price_range_pct)
+    n_steps = 9
+    price_steps = [low + (high - low) * i / (n_steps - 1) for i in range(n_steps)]
+
+    if vol_scenarios is None:
+        vol_steps = sorted([
+            round(volatility * 0.70, 4),
+            round(volatility, 4),
+            round(volatility * 1.30, 4),
+            round(volatility * 1.60, 4),
+        ])
+    else:
+        vol_steps = sorted(vol_scenarios)
+
+    current_pnl = _live_pnl_at_scenario(positions, underlying_price, T, volatility, risk_free_rate)
+
+    grid = []
+    for price in price_steps:
+        for vol in vol_steps:
+            pnl = _live_pnl_at_scenario(positions, price, T, vol, risk_free_rate)
+            grid.append({"price": round(price, 4), "vol": round(vol, 4), "pnl": round(pnl, 6)})
+
+    worst = min(grid, key=lambda x: x["pnl"])
+    best = max(grid, key=lambda x: x["pnl"])
+
+    return {
+        "grid": grid,
+        "price_steps": [round(p, 4) for p in price_steps],
+        "vol_steps": [round(v, 4) for v in vol_steps],
+        "current_pnl": round(current_pnl, 6),
+        "worst_case": worst,
+        "best_case": best,
+    }

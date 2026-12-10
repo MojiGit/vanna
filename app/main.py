@@ -1,16 +1,16 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, HTMLResponse
 from fastapi.exceptions import RequestValidationError
 from starlette.middleware.base import BaseHTTPMiddleware
-from app.routers import greeks, iv, payoff, strategy
+from app.routers import greeks, iv, payoff, strategy, stress
 from mcp_server.server import mcp as vanna_mcp
 import os
 
 VALID_KEYS = set(os.getenv("VALID_API_KEYS", "demo-key-free-tier").split(","))
 
-SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/robots.txt", "/llms.txt"}
+SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/robots.txt", "/llms.txt", "/about", "/favicon.ico"}
 
 _mcp_sub = vanna_mcp.streamable_http_app(streamable_http_path="/", stateless_http=True)
 _sse_sub = vanna_mcp.sse_app(host="0.0.0.0")
@@ -61,7 +61,7 @@ async def root():
         "description": "Options analytics API: Black-Scholes pricing, Greeks, implied volatility, and strategy analysis",
         "docs": "https://vannaapi.up.railway.app/docs",
         "github": "https://github.com/MojiGit/vanna",
-        "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy"],
+        "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy", "/v1/stress"],
         "auth": "X-API-Key header required. Demo key: demo-key-free-tier"
     }
 
@@ -88,6 +88,7 @@ async def llms_txt():
 - [Implied Volatility](https://vannaapi.up.railway.app/docs): POST /v1/iv — Newton-Raphson IV from market price, converges in <10 iterations
 - [Payoff Analysis](https://vannaapi.up.railway.app/docs): POST /v1/payoff — multi-leg payoff curve, breakevens, max profit/loss at expiry
 - [Strategy Analysis](https://vannaapi.up.railway.app/docs): POST /v1/strategy — live Greeks + current P&L + payoff for multi-leg positions
+- [Stress Test](https://vannaapi.up.railway.app/docs): POST /v1/stress — P&L grid across price × volatility scenarios (9 price steps × 4 vol scenarios)
 
 ## Authentication
 
@@ -133,15 +134,51 @@ async def well_known_mcp():
         },
         "api": {"type": "rest", "docs": "https://vannaapi.up.railway.app/docs"},
         "auth": {"type": "api_key", "header": "X-API-Key", "demo": "demo-key-free-tier"},
-        "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy"],
+        "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy", "/v1/stress"],
         "github": "https://github.com/MojiGit/vanna",
     }
+
+
+@app.get("/about", response_class=HTMLResponse)
+async def about():
+    return """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vanna — Options Analytics API</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 60px auto; padding: 0 24px; color: #111; line-height: 1.6; }
+    h1 { font-size: 1.6rem; margin-bottom: 4px; }
+    p { margin: 8px 0; }
+    a { color: #0070f3; }
+    .badges { margin: 24px 0; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    code { background: #f4f4f4; padding: 2px 6px; border-radius: 4px; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <h1>Vanna</h1>
+  <p>Options analytics API and MCP server — Black-Scholes pricing, Greeks, implied volatility, and multi-leg strategy analysis.</p>
+  <div class="badges">
+    <a href="https://glama.ai/mcp/servers/MojiGit/vanna">
+      <img src="https://glama.ai/mcp/servers/MojiGit/vanna/badges/score.svg" alt="Glama score" />
+    </a>
+  </div>
+  <p><strong>MCP endpoint (SSE):</strong> <code>https://vannaapi.up.railway.app/transport/sse</code></p>
+  <p>
+    <a href="https://github.com/MojiGit/vanna">GitHub</a> ·
+    <a href="https://vannaapi.up.railway.app/docs">API docs</a> ·
+    <a href="https://glama.ai/mcp/servers/MojiGit/vanna">Listed on Glama</a>
+  </p>
+</body>
+</html>"""
 
 
 app.include_router(greeks.router)
 app.include_router(iv.router)
 app.include_router(payoff.router)
 app.include_router(strategy.router)
+app.include_router(stress.router)
 
 app.mount("/transport/", _sse_sub)
 app.mount("/v1/mcp/", _mcp_sub)

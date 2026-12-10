@@ -57,6 +57,9 @@ class PayoffRequest(BaseModel):
     positions: list[OptionLeg] = Field(min_length=1)
     underlying_price: float
     price_range_pct: float = 0.30
+    expiry_days: Optional[int] = Field(default=None, gt=0)
+    volatility: Optional[float] = Field(default=None, gt=0)
+    risk_free_rate: Optional[float] = None
 
 
 class PayoffPoint(BaseModel):
@@ -71,6 +74,7 @@ class PayoffResponse(BaseModel):
     max_loss: Union[float, str]
     breakevens: list[float]
     payoff_curve: list[PayoffPoint]
+    probability_of_profit: Optional[float] = None
 
 
 class StrategyRequest(BaseModel):
@@ -79,6 +83,31 @@ class StrategyRequest(BaseModel):
     expiry_days: int = Field(gt=0)
     volatility: float = Field(gt=0)
     risk_free_rate: float
+
+
+class StressScenario(BaseModel):
+    price: float
+    vol: float
+    pnl: float
+
+
+class StressRequest(BaseModel):
+    positions: list[OptionLeg] = Field(min_length=1)
+    underlying_price: float
+    expiry_days: int = Field(gt=0)
+    volatility: float = Field(gt=0)
+    risk_free_rate: float
+    price_range_pct: float = 0.25
+    vol_scenarios: Optional[list[float]] = None
+
+
+class StressResponse(BaseModel):
+    grid: list[StressScenario]
+    price_steps: list[float]
+    vol_steps: list[float]
+    current_pnl: float
+    worst_case: StressScenario
+    best_case: StressScenario
 
 
 class StrategyResponse(BaseModel):
@@ -90,3 +119,4 @@ class StrategyResponse(BaseModel):
     breakevens: list[float]
     payoff_curve: list[PayoffPoint]
     current_pnl: float
+    probability_of_profit: Optional[float] = None

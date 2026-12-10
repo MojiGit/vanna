@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from app.models import StrategyRequest, StrategyResponse, PayoffPoint
-from app.core.black_scholes import bs_greeks
+from app.core.black_scholes import bs_greeks, compute_pop
 from app.core.payoff import calculate_payoff
 
 router = APIRouter()
@@ -32,6 +32,9 @@ async def analyze_strategy(req: StrategyRequest):
     payoff = calculate_payoff(positions_dicts, req.underlying_price)
     payoff_curve = [PayoffPoint(**p) for p in payoff["payoff_curve"]]
 
+    curve_dicts = [{"price": p.price, "pnl": p.pnl} for p in payoff_curve]
+    pop = compute_pop(curve_dicts, req.underlying_price, T, req.risk_free_rate, req.volatility)
+
     return StrategyResponse(
         strategy_name=payoff["strategy_name"],
         net_premium=payoff["net_premium"],
@@ -41,4 +44,5 @@ async def analyze_strategy(req: StrategyRequest):
         breakevens=payoff["breakevens"],
         payoff_curve=payoff_curve,
         current_pnl=round(current_pnl, 6),
+        probability_of_profit=pop,
     )

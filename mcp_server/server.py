@@ -5,8 +5,8 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from mcp.server.mcpserver import MCPServer
-from app.core.black_scholes import bs_greeks, implied_volatility
-from app.core.payoff import calculate_payoff
+from app.core.black_scholes import bs_greeks, implied_volatility, compute_pop
+from app.core.payoff import calculate_payoff, compute_stress_grid
 
 mcp = MCPServer("vanna-analytics", version="1.0.0")
 
@@ -132,6 +132,10 @@ def analyze_strategy(
         payoff = calculate_payoff(positions, underlying_price)
     except (ValueError, KeyError, TypeError) as e:
         return _validation_error(str(e))
+
+    curve_dicts = payoff["payoff_curve"]
+    pop = compute_pop(curve_dicts, underlying_price, T, risk_free_rate, volatility)
+
     return {
         "strategy_name": payoff["strategy_name"],
         "net_premium": payoff["net_premium"],
@@ -141,7 +145,35 @@ def analyze_strategy(
         "breakevens": payoff["breakevens"],
         "payoff_curve": payoff["payoff_curve"],
         "current_pnl": round(current_pnl, 6),
+        "probability_of_profit": pop,
     }
+
+
+@mcp.tool(description=(
+    "Run a 2D stress test: compute live P&L for a multi-leg options strategy across a grid of "
+    "underlying price × volatility scenarios. Returns a 9×4 grid (36 scenarios), plus worst/best case. "
+    "positions: same schema as analyze_strategy. "
+    "vol_scenarios: optional list of absolute volatilities to test (e.g. [0.15, 0.20, 0.30, 0.40]); "
+    "if omitted, auto-generates 4 scenarios around the base volatility. "
+    "price_range_pct: price grid spans ±this fraction around underlying_price (default 0.25 = ±25%). "
+    "volatility and risk_free_rate are decimals."
+))
+def stress_test(
+    positions: list,
+    underlying_price: float,
+    expiry_days: int,
+    volatility: float,
+    risk_free_rate: float,
+    price_range_pct: float = 0.25,
+    vol_scenarios: list = None,
+) -> dict:
+    try:
+        return compute_stress_grid(
+            positions, underlying_price, expiry_days, volatility, risk_free_rate,
+            price_range_pct, vol_scenarios,
+        )
+    except (ValueError, KeyError, TypeError) as e:
+        return _validation_error(str(e))
 
 
 if __name__ == "__main__":

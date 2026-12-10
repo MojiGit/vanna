@@ -146,3 +146,60 @@ def implied_volatility(market_price, S, K, T, r, option_type="call",
         "converged": True,
         "iterations": iterations,
     }
+
+
+def lognormal_prob_above(S: float, barrier: float, T: float, r: float, sigma: float) -> float:
+    """P(S_T > barrier) under risk-neutral lognormal distribution."""
+    if barrier <= 0:
+        return 1.0
+    if T <= 0 or sigma <= 0:
+        return 1.0 if S > barrier else 0.0
+    mu = math.log(S) + (r - 0.5 * sigma ** 2) * T
+    sigma_ln = sigma * math.sqrt(T)
+    d = (math.log(barrier) - mu) / sigma_ln
+    return float(norm.sf(d))
+
+
+def _interpolate_pnl(prices: list, pnls: list, sample: float) -> float:
+    """Linear interpolation of pnl at a given price."""
+    if sample <= prices[0]:
+        return pnls[0]
+    if sample >= prices[-1]:
+        return pnls[-1]
+    for i in range(len(prices) - 1):
+        if prices[i] <= sample <= prices[i + 1]:
+            t = (sample - prices[i]) / (prices[i + 1] - prices[i])
+            return pnls[i] + t * (pnls[i + 1] - pnls[i])
+    return 0.0
+
+
+def compute_pop(payoff_curve: list, S: float, T: float, r: float, sigma: float) -> float:
+    """
+    Probability of profit at expiry using lognormal distribution.
+    payoff_curve: list of {"price": float, "pnl": float}, sorted ascending.
+    Returns float 0-1.
+    """
+    prices = [p["price"] for p in payoff_curve]
+    pnls = [p["pnl"] for p in payoff_curve]
+
+    breakevens = []
+    for i in range(len(pnls) - 1):
+        p1, p2 = pnls[i], pnls[i + 1]
+        pr1, pr2 = prices[i], prices[i + 1]
+        if p1 * p2 < 0:
+            be = pr1 - p1 * (pr2 - pr1) / (p2 - p1)
+            breakevens.append(be)
+
+    boundaries = [0.0] + sorted(breakevens) + [float("inf")]
+
+    pop = 0.0
+    for i in range(len(boundaries) - 1):
+        lo, hi = boundaries[i], boundaries[i + 1]
+        sample = prices[-1] if hi == float("inf") else (prices[0] if lo == 0.0 else (lo + hi) / 2)
+        sample_pnl = _interpolate_pnl(prices, pnls, sample)
+        if sample_pnl > 0:
+            prob_above_lo = lognormal_prob_above(S, lo, T, r, sigma)
+            prob_above_hi = lognormal_prob_above(S, hi, T, r, sigma) if hi != float("inf") else 0.0
+            pop += prob_above_lo - prob_above_hi
+
+    return round(min(1.0, max(0.0, pop)), 6)

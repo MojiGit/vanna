@@ -29,6 +29,7 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
             path in SKIP_PATHS
             or path.startswith("/.well-known/")
             or path.startswith("/v1/mcp")
+            or path.startswith("/mcp")
             or path.startswith("/transport/")
         ):
             return await call_next(request)
@@ -129,7 +130,7 @@ async def well_known_mcp():
         "description": "Options analytics API: Black-Scholes pricing, Greeks, implied volatility, and multi-leg strategy analysis",
         "url": "https://vannaapi.up.railway.app",
         "mcp": {
-            "streamable-http": "https://vannaapi.up.railway.app/v1/mcp/",
+            "streamable-http": "https://vannaapi.up.railway.app/mcp/",
             "sse": "https://vannaapi.up.railway.app/transport/sse",
         },
         "api": {"type": "rest", "docs": "https://vannaapi.up.railway.app/docs"},
@@ -185,13 +186,23 @@ app.mount("/v1/mcp/", _mcp_sub)
 
 
 class _MCPPathNormalizer:
-    """Rewrites /v1/mcp → /v1/mcp/ at the ASGI level (no HTTP redirect)."""
+    """Rewrites /v1/mcp → /v1/mcp/ and /mcp[/...] → /v1/mcp[/...] at the ASGI level."""
     def __init__(self, asgi_app):
         self._app = asgi_app
 
     async def __call__(self, scope, receive, send):
-        if scope.get("type") == "http" and scope.get("path") == "/v1/mcp":
-            scope = {**scope, "path": "/v1/mcp/", "raw_path": b"/v1/mcp/"}
+        if scope.get("type") == "http":
+            path = scope.get("path", "")
+            if path == "/v1/mcp":
+                new_path = "/v1/mcp/"
+            elif path == "/mcp":
+                new_path = "/v1/mcp/"
+            elif path.startswith("/mcp/"):
+                new_path = "/v1/mcp/" + path[5:]
+            else:
+                new_path = None
+            if new_path:
+                scope = {**scope, "path": new_path, "raw_path": new_path.encode()}
         await self._app(scope, receive, send)
 
 

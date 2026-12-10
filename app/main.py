@@ -1,10 +1,11 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.routers import greeks, iv, payoff, strategy
 from mcp_server.server import mcp as vanna_mcp
+from mcp.server.sse import SseServerTransport
 import os
 
 VALID_KEYS = set(os.getenv("VALID_API_KEYS", "demo-key-free-tier").split(","))
@@ -12,6 +13,7 @@ VALID_KEYS = set(os.getenv("VALID_API_KEYS", "demo-key-free-tier").split(","))
 SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/robots.txt", "/llms.txt"}
 
 _mcp_sub = vanna_mcp.streamable_http_app(streamable_http_path="/", stateless_http=True)
+_sse = SseServerTransport("/v1/messages/")
 
 
 @asynccontextmanager
@@ -23,7 +25,13 @@ async def lifespan(app: FastAPI):
 class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.scope["path"]
-        if path in SKIP_PATHS or path.startswith("/.well-known/") or path.startswith("/v1/mcp"):
+        if (
+            path in SKIP_PATHS
+            or path.startswith("/.well-known/")
+            or path.startswith("/v1/mcp")
+            or path.startswith("/v1/sse")
+            or path.startswith("/v1/messages")
+        ):
             return await call_next(request)
         key = request.headers.get("X-API-Key")
         if not key or key not in VALID_KEYS:
@@ -33,7 +41,6 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
 
 app = FastAPI(title="Vanna — Derivatives Analytics API", version="1.0.0", lifespan=lifespan)
 
-# Middleware order: outermost first (CORS → auth → router)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(APIKeyMiddleware)
 
@@ -111,7 +118,10 @@ async def well_known_mcp():
         "name": "Vanna",
         "description": "Options analytics API: Black-Scholes pricing, Greeks, implied volatility, and multi-leg strategy analysis",
         "url": "https://vannaapi.up.railway.app",
-        "mcp": {"type": "streamable-http", "url": "https://vannaapi.up.railway.app/v1/mcp/"},
+        "mcp": {
+            "streamable-http": "https://vannaapi.up.railway.app/v1/mcp/",
+            "sse": "https://vannaapi.up.railway.app/v1/sse",
+        },
         "api": {"type": "rest", "docs": "https://vannaapi.up.railway.app/docs"},
         "auth": {"type": "api_key", "header": "X-API-Key", "demo": "demo-key-free-tier"},
         "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy"],
@@ -119,11 +129,19 @@ async def well_known_mcp():
     }
 
 
+@app.get("/v1/sse")
+async def handle_sse(request: Request):
+    async with _sse.connect_sse(request.scope, request.receive, request._send) as streams:
+        await vanna_mcp.run(streams[0], streams[1], vanna_mcp.create_initialization_options())
+    return Response()
+
+
 app.include_router(greeks.router)
 app.include_router(iv.router)
 app.include_router(payoff.router)
 app.include_router(strategy.router)
 
+app.mount("/v1/messages/", _sse.handle_post_message)
 app.mount("/v1/mcp/", _mcp_sub)
 
 

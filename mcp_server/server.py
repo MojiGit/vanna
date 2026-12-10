@@ -87,7 +87,7 @@ def calculate_implied_volatility(
         return _validation_error(str(e))
 
 
-@mcp.tool(title="Calculate Payoff", annotations=_READ_ONLY, description=(
+@mcp.tool(name="calculate_payoff", title="Calculate Payoff", annotations=_READ_ONLY, description=(
     "Calculate the expiry payoff curve, breakeven points, max profit and max loss for an options strategy. "
     "Use for strategy diagrams and expiry-only analysis. Use analyze_strategy for live Greeks and PoP. "
     "Parameters: "

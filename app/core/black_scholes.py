@@ -117,6 +117,11 @@ def implied_volatility(market_price, S, K, T, r, option_type="call",
             f"market_price {market_price} is below intrinsic value {intrinsic:.4f} "
             f"— arbitrage violation, implied volatility does not exist"
         )
+    if abs(market_price - intrinsic) < 1e-6:
+        raise ValueError(
+            f"market_price {market_price:.4f} equals intrinsic value {intrinsic:.4f} "
+            f"— IV is undefined when time value is zero"
+        )
 
     sigma = 0.5
     converged = False

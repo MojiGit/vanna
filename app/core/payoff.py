@@ -58,7 +58,7 @@ def detect_strategy(positions: list) -> str:
         if n_sc == 1:
             return "Short Call (Naked)"
         if n_sp == 1:
-            return "Short Put (Cash-Secured)"
+            return "Short Put"
 
     if total == 2:
         if n_bc == 1 and n_sc == 1:
@@ -118,6 +118,20 @@ def calculate_payoff(positions: list, underlying_price: float,
         payoff_curve.append({"price": round(p, 4), "pnl": round(total_pnl, 4)})
         pnl_values.append(total_pnl)
 
+    # Analytic boundary evaluation: payoff is piecewise-linear, so extremes
+    # occur at kink points (strikes) and at the boundaries (spot=0, spot→∞).
+    # Evaluate there to get accurate max/min regardless of price_range_pct.
+    strikes = [pos.get("strike", 0) for pos in positions if pos.get("strike")]
+    far_spot = max(strikes) * 3 if strikes else underlying_price * 3
+    analytic_spots = [0.0, far_spot] + strikes
+    analytic_pnls = []
+    for s in analytic_spots:
+        try:
+            analytic_pnls.append(sum(_option_pnl_at_expiry(pos, s) for pos in positions))
+        except (ValueError, KeyError):
+            pass
+    all_pnl = pnl_values + analytic_pnls
+
     # Determine if positions are "open" (unbounded)
     has_naked_short_call = any(
         p["type"].lower() == "call" and p["action"].lower() == "sell"
@@ -145,10 +159,8 @@ def calculate_payoff(positions: list, underlying_price: float,
         max_profit = "unlimited"
     elif has_long_stock and not has_naked_short_call:
         max_profit = "unlimited"
-    elif has_short_stock and not has_long_put:
-        max_profit = max(pnl_values)  # bounded by stock going to 0
     else:
-        max_profit = max(pnl_values)
+        max_profit = max(all_pnl)
 
     # max_loss: unlimited if naked short call or short stock without cap
     if has_naked_short_call and not has_long_call:
@@ -156,7 +168,7 @@ def calculate_payoff(positions: list, underlying_price: float,
     elif has_short_stock and not has_long_call:
         max_loss = "unlimited"
     else:
-        max_loss = min(pnl_values)
+        max_loss = min(all_pnl)
 
     # Breakevens: sign-change interpolation only; flat-zero curve → []
     breakevens = []

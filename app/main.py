@@ -1,11 +1,10 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.routers import greeks, iv, payoff, strategy
 from mcp_server.server import mcp as vanna_mcp
-from mcp.server.sse import SseServerTransport
 import os
 
 VALID_KEYS = set(os.getenv("VALID_API_KEYS", "demo-key-free-tier").split(","))
@@ -13,7 +12,7 @@ VALID_KEYS = set(os.getenv("VALID_API_KEYS", "demo-key-free-tier").split(","))
 SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/robots.txt", "/llms.txt"}
 
 _mcp_sub = vanna_mcp.streamable_http_app(streamable_http_path="/", stateless_http=True)
-_sse = SseServerTransport("/v1/messages/")
+_sse_sub = vanna_mcp.sse_app(host="0.0.0.0")
 
 
 @asynccontextmanager
@@ -29,8 +28,7 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
             path in SKIP_PATHS
             or path.startswith("/.well-known/")
             or path.startswith("/v1/mcp")
-            or path.startswith("/v1/sse")
-            or path.startswith("/v1/messages")
+            or path.startswith("/transport/")
         ):
             return await call_next(request)
         key = request.headers.get("X-API-Key")
@@ -129,19 +127,12 @@ async def well_known_mcp():
     }
 
 
-@app.get("/v1/sse")
-async def handle_sse(request: Request):
-    async with _sse.connect_sse(request.scope, request.receive, request._send) as streams:
-        await vanna_mcp.run(streams[0], streams[1], vanna_mcp.create_initialization_options())
-    return Response()
-
-
 app.include_router(greeks.router)
 app.include_router(iv.router)
 app.include_router(payoff.router)
 app.include_router(strategy.router)
 
-app.mount("/v1/messages/", _sse.handle_post_message)
+app.mount("/transport/", _sse_sub)
 app.mount("/v1/mcp/", _mcp_sub)
 
 

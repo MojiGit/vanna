@@ -5,8 +5,11 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from mcp.server.mcpserver import MCPServer
+from mcp.types import ToolAnnotations
 from app.core.black_scholes import bs_greeks, implied_volatility, compute_pop
 from app.core.payoff import calculate_payoff, compute_stress_grid
+
+_READ_ONLY = ToolAnnotations(readOnlyHint=True)
 
 mcp = MCPServer("vanna-analytics", version="1.0.0")
 
@@ -15,7 +18,7 @@ def _validation_error(msg: str) -> dict:
     return {"error": "validation_error", "detail": msg}
 
 
-@mcp.tool(description=(
+@mcp.tool(title="Calculate Greeks", annotations=_READ_ONLY, description=(
     "Calculate Black-Scholes theoretical price and Greeks for a European option. "
     "Use this when you have a volatility and want theoretical value or risk sensitivities. "
     "Use calculate_implied_volatility instead when you have a market price and want to back out vol. "
@@ -50,7 +53,7 @@ def calculate_greeks(
         return _validation_error(str(e))
 
 
-@mcp.tool(description=(
+@mcp.tool(title="Calculate Implied Volatility", annotations=_READ_ONLY, description=(
     "Back out implied volatility (IV) from an observed market price using Newton-Raphson. "
     "Use this when you have a market quote and want to know the vol the market is pricing in. "
     "Use calculate_greeks instead when you already have a vol and want theoretical price or Greeks. "
@@ -84,7 +87,7 @@ def calculate_implied_volatility(
         return _validation_error(str(e))
 
 
-@mcp.tool(description=(
+@mcp.tool(title="Calculate Payoff", annotations=_READ_ONLY, description=(
     "Calculate the expiry payoff curve, breakeven points, max profit and max loss for an options strategy. "
     "Use for strategy diagrams and expiry-only analysis. Use analyze_strategy for live Greeks and PoP. "
     "Parameters: "
@@ -123,7 +126,7 @@ def calculate_payoff_tool(
         return _validation_error(str(e))
 
 
-@mcp.tool(description=(
+@mcp.tool(title="Analyze Strategy", annotations=_READ_ONLY, description=(
     "Full strategy analysis: live Greeks, current P&L, expiry payoff, strategy name, and probability of profit. "
     "Use this as the primary tool for evaluating a multi-leg options position. "
     "Parameters: "
@@ -210,7 +213,7 @@ def analyze_strategy(
     }
 
 
-@mcp.tool(description=(
+@mcp.tool(title="Stress Test", annotations=_READ_ONLY, description=(
     "Run a 2D stress test: live P&L across a grid of underlying price × volatility scenarios. "
     "Use to answer 'what happens to my position if spot moves ±20% and vol spikes?' "
     "Parameters: "

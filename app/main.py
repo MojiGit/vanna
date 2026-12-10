@@ -8,7 +8,7 @@ from app.routers import greeks, iv, payoff, strategy, stress
 from mcp_server.server import mcp as vanna_mcp
 import os
 
-VALID_KEYS = set(os.getenv("VALID_API_KEYS", "demo-key-free-tier").split(","))
+VALID_KEYS = set(os.getenv("VALID_API_KEYS", "vanna-public").split(","))
 
 SKIP_PATHS = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/robots.txt", "/llms.txt", "/about", "/favicon.ico"}
 
@@ -63,7 +63,7 @@ async def root():
         "docs": "https://vannaapi.up.railway.app/docs",
         "github": "https://github.com/MojiGit/vanna",
         "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy", "/v1/stress"],
-        "auth": "X-API-Key header required. Demo key: demo-key-free-tier"
+        "auth": "X-API-Key header required. Public key: vanna-public"
     }
 
 
@@ -93,7 +93,7 @@ async def llms_txt():
 
 ## Authentication
 
-All endpoints require `X-API-Key` header. Demo key: `demo-key-free-tier`
+All endpoints require `X-API-Key` header. Public key: `vanna-public`
 
 ## Source
 
@@ -142,7 +142,7 @@ async def well_known_mcp():
             "sse": "https://vannaapi.up.railway.app/transport/sse",
         },
         "api": {"type": "rest", "docs": "https://vannaapi.up.railway.app/docs"},
-        "auth": {"type": "api_key", "header": "X-API-Key", "demo": "demo-key-free-tier"},
+        "auth": {"type": "api_key", "header": "X-API-Key", "public_key": "vanna-public"},
         "endpoints": ["/v1/greeks", "/v1/iv", "/v1/payoff", "/v1/strategy", "/v1/stress"],
         "github": "https://github.com/MojiGit/vanna",
     }

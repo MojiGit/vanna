@@ -4,11 +4,11 @@
 
 [![Glama](https://glama.ai/mcp/servers/MojiGit/vanna/badges/score.svg)](https://glama.ai/mcp/servers/MojiGit/vanna)
 
-LLMs cannot reliably compute Black-Scholes or implied volatility. Vanna can — with a single API call or MCP tool invocation.
+LLMs cannot reliably compute Black-Scholes or implied volatility. Vanna does — with a single API call or MCP tool invocation, returning structured results an agent can reason on directly.
 
 ```bash
 curl -X POST https://vannaapi.up.railway.app/v1/greeks \
-  -H "X-API-Key: demo-key-free-tier" \
+  -H "X-API-Key: vanna-public" \
   -H "Content-Type: application/json" \
   -d '{"underlying_price":100,"strike":100,"expiry_days":30,"volatility":0.20,"risk_free_rate":0.05,"option_type":"call"}'
 ```
@@ -34,7 +34,7 @@ curl -X POST https://vannaapi.up.railway.app/v1/greeks \
 |---|---|---|
 | Black-Scholes price + all Greeks (Δ, Γ, Θ, ν, ρ) | `POST /v1/greeks` | `calculate_greeks` |
 | Implied volatility from market price (Newton-Raphson, <10 iter) | `POST /v1/iv` | `calculate_implied_volatility` |
-| Multi-leg payoff curve + breakevens + max P&L at expiry | `POST /v1/payoff` | `calculate_payoff` |
+| Multi-leg payoff curve + exact breakevens + max P&L at expiry | `POST /v1/payoff` | `calculate_payoff` |
 | Full strategy: live Greeks + current P&L + payoff + name + PoP | `POST /v1/strategy` | `analyze_strategy` |
 | 2D stress test: P&L across price × vol grid (9×4 scenarios) | `POST /v1/stress` | `stress_test` |
 
@@ -57,7 +57,7 @@ Add to `claude_desktop_config.json`:
 }
 ```
 
-No API key needed for MCP tools — they are open.
+MCP tools require no API key.
 
 ## MCP — local (stdio)
 
@@ -108,8 +108,6 @@ vanna = MCPServerSse(url="https://vannaapi.up.railway.app/transport/sse")
 agent = Agent(name="options-analyst", model="gpt-4o", mcp_servers=[vanna])
 ```
 
-MCP tools are unauthenticated — no API key required. Need more than 100 demo calls/month? Open an issue.
-
 ---
 
 ## Tools
@@ -124,13 +122,15 @@ Returns `price`, `intrinsic_value`, `time_value`, `delta`, `gamma`, `theta` (per
 ```
 market_price, underlying_price, strike, expiry_days, risk_free_rate, option_type="call"
 ```
-Returns `implied_volatility` (decimal), `implied_volatility_pct`, `converged`, `iterations`. Raises a validation error if `market_price` is below intrinsic (arbitrage violation).
+Returns `implied_volatility` (decimal), `implied_volatility_pct`, `converged`, `iterations`. Raises a validation error if `market_price` is below intrinsic (arbitrage violation) or equals intrinsic (IV undefined at zero time value).
 
 ### `calculate_payoff`
 ```
 positions, underlying_price, price_range_pct=0.30, contract_multiplier=1
 ```
 Returns `strategy_name`, `net_premium`, `max_profit`, `max_loss`, `breakevens`, `payoff_curve` (100 points).
+
+`max_profit` and `max_loss` are computed analytically at the payoff kink points (all strikes, spot=0, far-OTM), not from the grid — accurate regardless of `price_range_pct`.
 
 Optionally add `expiry_days`, `volatility`, `risk_free_rate` to also get `probability_of_profit`.
 
@@ -158,7 +158,7 @@ Returns a 9×4 P&L grid across price and vol scenarios, plus `worst_case` and `b
 | `premium` | no | entry price paid or received (default 0.0) |
 | `volatility` | no | per-leg IV override (decimal, e.g. `0.25`); overrides top-level `volatility` for this leg |
 
-**`contract_multiplier`**: scales all P&L outputs. Set to `100` for standard equity options (1 contract = 100 shares). Default `1` returns per-unit P&L — useful when you pass quantity as the number of shares directly.
+**`contract_multiplier`**: scales all P&L outputs. Set to `100` for standard equity options (1 contract = 100 shares). Default `1` returns per-unit P&L.
 
 Per-leg `volatility` lets you model skew: buy the 100-strike at 25% IV, sell the 110-strike at 20% IV.
 
@@ -194,18 +194,20 @@ MCP tools return the same `{"error": "validation_error", "detail": "..."}` as to
 
 API key required via `X-API-Key` header. MCP tools are unauthenticated.
 
-| Key | Tier | Calls/month |
-|---|---|---|
-| `demo-key-free-tier` | Free / testing | 100 |
+| Key | Tier |
+|---|---|
+| `vanna-public` | Public access |
+
+For higher rate limits, open an issue or reach out via GitHub.
 
 ---
 
 ## Model scope
 
-Vanna implements flat-vol Black-Scholes (European options, no dividends). This is intentional:
+Vanna implements flat-vol Black-Scholes (European options, no dividends):
 
-- **Good for:** sanity-checking quotes, payoff diagrams, quick IV back-outs, building agents that reason about options, stress testing positions
-- **Not for:** production risk on American-style equity options, skew-sensitive analysis without per-leg vol input, dividend-paying underlyings
+- **Accurate for:** sanity-checking quotes, payoff diagrams, IV back-outs, stress testing, building agents that reason about options positions
+- **Not designed for:** production risk on American-style equity options, skew-sensitive analysis without per-leg vol, dividend-paying underlyings
 
 Roadmap: continuous dividend yield (Merton model) in v1.2 · American options (CRR binomial tree) in v2.
 
@@ -215,7 +217,7 @@ Roadmap: continuous dividend yield (Merton model) in v1.2 · American options (C
 
 ```bash
 pip install -r requirements.txt
-VALID_API_KEYS=demo-key-free-tier uvicorn app.main:app --reload
+VALID_API_KEYS=vanna-public uvicorn app.main:app --reload
 ```
 
 ```bash
@@ -226,14 +228,14 @@ pytest tests/ -v
 
 ```bash
 docker build -t vanna .
-docker run -p 8000:8000 -e VALID_API_KEYS=demo-key-free-tier vanna
+docker run -p 8000:8000 -e VALID_API_KEYS=vanna-public vanna
 ```
 
 ---
 
 ## Stack
 
-Python 3.11 · FastAPI · numpy · scipy · Pydantic v2 · MCP Python SDK · Railway
+Python 3.11 · FastAPI · numpy · scipy · Pydantic v2 · MCP Python SDK
 
 ---
 

@@ -190,11 +190,12 @@ app.include_router(strategy.router)
 app.include_router(stress.router)
 
 app.mount("/transport/", _sse_sub)
-app.mount("/v1/mcp/", _mcp_sub)
+app.mount("/mcp/", _mcp_sub)   # Glama-compatible path (direct mount, no rewrite)
+app.mount("/v1/mcp/", _mcp_sub)  # keep for backward compat
 
 
 class _MCPPathNormalizer:
-    """Rewrites /v1/mcp → /v1/mcp/ and /mcp[/...] → /v1/mcp[/...] at the ASGI level."""
+    """Normalizes bare MCP paths and /mcp/.well-known/* at the ASGI level."""
     def __init__(self, asgi_app):
         self._app = asgi_app
 
@@ -204,11 +205,9 @@ class _MCPPathNormalizer:
             if path == "/v1/mcp":
                 new_path = "/v1/mcp/"
             elif path == "/mcp":
-                new_path = "/v1/mcp/"
+                new_path = "/mcp/"
             elif path.startswith("/mcp/.well-known/"):
                 new_path = path[4:]  # /mcp/.well-known/x → /.well-known/x
-            elif path.startswith("/mcp/"):
-                new_path = "/v1/mcp/" + path[5:]
             else:
                 new_path = None
             if new_path:
